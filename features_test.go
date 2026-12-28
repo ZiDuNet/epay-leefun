@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rsa"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -521,4 +522,109 @@ func TestUpstreamChannelAliasEndToEnd(t *testing.T) {
 	if upstream.callCount() != 1 {
 		t.Fatalf("bare alipay should not reach upstream, calls=%d", upstream.callCount())
 	}
+}
+
+func TestMigrateFromV1Database(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := dir + "/epay.db"
+	db, err := sql.Open("sqlite", "file:"+dbPath)
+	if err != nil {
+		t.Fatalf("open v1 sqlite: %v", err)
+	}
+	oldSchema := `
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE merchants (
+	pid TEXT PRIMARY KEY, name TEXT NOT NULL, secret TEXT NOT NULL,
+	enabled INTEGER NOT NULL DEFAULT 1, allowed_types TEXT NOT NULL DEFAULT '*',
+	created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE channels (
+	id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL,
+	enabled INTEGER NOT NULL DEFAULT 1, priority INTEGER NOT NULL DEFAULT 100,
+	pay_types TEXT NOT NULL DEFAULT '', config TEXT NOT NULL DEFAULT '{}',
+	created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE name_rules (
+	id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL DEFAULT '',
+	source TEXT NOT NULL, match_type TEXT NOT NULL DEFAULT 'contains',
+	target TEXT NOT NULL, scope TEXT NOT NULL DEFAULT 'all',
+	priority INTEGER NOT NULL DEFAULT 100, enabled INTEGER NOT NULL DEFAULT 1,
+	created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+INSERT INTO settings(key,value) VALUES('site_name','旧版站点');
+INSERT INTO merchants(pid,name,secret,enabled,allowed_types,created_at,updated_at) VALUES
+	('1001','后创建商户','old-secret-1001',1,'*',200,200),
+	('1000','最早商户','old-secret-1000',1,'wxpay,alipay',100,100);
+INSERT INTO channels(id,name,kind,enabled,priority,pay_types,config,created_at,updated_at) VALUES
+	('ch_old','旧三方','epay',1,10,'wxpay,alipay','{}',100,100);
+INSERT INTO name_rules(label,source,match_type,target,scope,priority,enabled,created_at,updated_at) VALUES
+	('旧全局规则','TUC','contains','AI服务-{rest}','all',10,1,100,100);
+`
+	if _, err := db.Exec(oldSchema); err != nil {
+		t.Fatalf("create v1 schema: %v", err)
+	}
+	_ = db.Close()
+
+	store, err := OpenStore(dir)
+	if err != nil {
+		t.Fatalf("OpenStore migrate v1: %v", err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	m, err := store.GetMerchant(ctx, "1000")
+	if err != nil {
+		t.Fatalf("get migrated merchant: %v", err)
+	}
+	if m.SignType != "md5" || m.RSAPublicKey != "" || m.RSAPrivateKey != "" || m.AllowedDomains != "" || m.EffectiveSignType() != "md5" {
+		t.Fatalf("unexpected migrated merchant defaults: %+v", m)
+	}
+	ch, err := store.GetChannel(ctx, "ch_old")
+	if err != nil {
+		t.Fatalf("get migrated channel: %v", err)
+	}
+	if ch.Code != "" || !ch.SupportsType("wxpay") || !ch.SupportsType("alipay") {
+		t.Fatalf("legacy channel without code should keep bare type compatibility: %+v", ch)
+	}
+	rules, err := store.ListNameRules(ctx)
+	if err != nil || len(rules) != 1 {
+		t.Fatalf("list migrated rules: %v len=%d", err, len(rules))
+	}
+	if rules[0].MerchantPID != "1000" || rules[0].Target != "AI服务-{rest}" {
+		t.Fatalf("legacy rule should bind to earliest merchant: %+v", rules[0])
+	}
+	st, err := store.GetSettings(ctx)
+	if err != nil {
+		t.Fatalf("get migrated settings: %v", err)
+	}
+	if st.SiteName != "旧版站点" || st.AdminFrameAncestors != "" || st.PlatformRSAPrivateKey != "" {
+		t.Fatalf("unexpected migrated settings: %+v", st)
+	}
+	app, err := NewApp(&Config{
+		ListenAddr: "127.0.0.1:0", DataDir: dir, AdminUsername: "admin", AdminPassword: "old-admin",
+		BootstrapPID: "1000", BootstrapKey: "env-different-secret", BootstrapName: "不应覆盖旧商户",
+		RateLimitPerMin: 0, ReconcileInterval: 30 * time.Second, SweepInterval: time.Second,
+	}, store)
+	if err != nil {
+		t.Fatalf("NewApp on migrated v1 database: %v", err)
+	}
+	boot, err := app.Bootstrap(ctx)
+	if err != nil {
+		t.Fatalf("Bootstrap on migrated v1 database: %v", err)
+	}
+	if !boot.PlatformRSAKeyGenerated || boot.MerchantWasSeeded {
+		t.Fatalf("unexpected bootstrap result on migrated db: %+v", boot)
+	}
+	st, _ = store.GetSettings(ctx)
+	if st.PlatformRSAPrivateKey == "" {
+		t.Fatal("platform RSA key should be generated on first upgraded startup")
+	}
+	m2, _ := store.GetMerchant(ctx, "1001")
+	if m2 == nil || m2.Secret != "old-secret-1001" || m2.SignType != "md5" {
+		t.Fatalf("existing merchant should be preserved after upgrade: %+v", m2)
+	}
+	store2, err := OpenStore(dir)
+	if err != nil {
+		t.Fatalf("migration must be idempotent on restart: %v", err)
+	}
+	_ = store2.Close()
 }
