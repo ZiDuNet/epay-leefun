@@ -56,8 +56,15 @@ func makeQRDataURI(content string) (string, error) {
 // 历史订单即使之前按二维码模式派单，也会自动切换为跳转模式。
 func effectiveCashierDisplay(o *Order) (mode, codeURL, payURL string) {
 	mode, codeURL, payURL = o.Mode, o.CodeURL, o.PayURL
-	if o.ChannelKind == KindEpay && o.Status == StatusPending && strings.TrimSpace(payURL) != "" {
+	if o.ChannelKind != KindEpay || o.Status != StatusPending {
+		return mode, codeURL, payURL
+	}
+	if strings.TrimSpace(payURL) != "" {
 		return ModeRedirect, codeURL, payURL
+	}
+	// 兼容旧订单：上游未返回 payurl，但二维码内容是支付宝可跳转链接时，不接管二维码。
+	if redirect := UpstreamAlipayQRCodeURL(codeURL, o.Type); redirect != "" {
+		return ModeRedirect, codeURL, redirect
 	}
 	return mode, codeURL, payURL
 }

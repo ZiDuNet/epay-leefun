@@ -744,3 +744,28 @@ func TestUpstreamQRCodeFallbackAndFailedDispatchMappedName(t *testing.T) {
 		}
 	})
 }
+
+func TestUpstreamAlipayQRCodeURLRedirectFallback(t *testing.T) {
+	app, store, ctx, _ := newTestApp(t, nil)
+	upstream := newMockUpstream(t, "5700", "qr-alipay-key")
+	upstream.setQRCodeOnly("https://qr.alipay.com/baxTESTQR")
+	saveTestChannel(t, store, Channel{
+		ID: "ch_qr_ali", Name: "仅二维码支付宝上游", Code: "yiyun", Kind: KindEpay, Enabled: true, Priority: 10,
+		PayTypes: "alipay", Config: ChannelConfig{GatewayURL: upstream.server.URL, PID: "5700", Key: "qr-alipay-key"},
+	})
+	gw := httptest.NewServer(app.Handler())
+	t.Cleanup(gw.Close)
+	params := baseMapiParams("QR-ALI-1", "yiyun-alipay", "AI服务-1", "1.00", "https://merchant.example/notify")
+	resp := callMapi(t, gw.URL, params, testMerchantSecret)
+	if resp.Code != 1 || resp.Mode != ModeRedirect || resp.QRCode != "" {
+		t.Fatalf("alipay qrcode URL should become redirect, resp=%+v", resp)
+	}
+	order, err := store.GetOrderByTradeNo(ctx, resp.TradeNo)
+	if err != nil || order.PayURL != "https://qr.alipay.com/baxTESTQR" || order.Mode != ModeRedirect {
+		t.Fatalf("unexpected order qrcode redirect fallback: %+v err=%v", order, err)
+	}
+	_, html, _ := httpGetBody(t, resp.PayURL)
+	if !strings.Contains(html, "https://qr.alipay.com/baxTESTQR") || strings.Contains(html, "data:image/png;base64,") {
+		t.Fatalf("cashier should redirect to alipay qr url instead of rendering qr, html=%.600s", html)
+	}
+}

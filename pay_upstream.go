@@ -66,11 +66,13 @@ func isImageURL(s string) bool {
 }
 
 type upstreamMapiResp struct {
-	Code    json.RawMessage `json:"code"`
-	Msg     string          `json:"msg"`
-	TradeNo string          `json:"trade_no"`
-	PayURL  string          `json:"payurl"`
-	QRCode  string          `json:"qrcode"`
+	Code      json.RawMessage `json:"code"`
+	Msg       string          `json:"msg"`
+	TradeNo   string          `json:"trade_no"`
+	PayURL    string          `json:"payurl"`
+	PayURLAlt string          `json:"pay_url"`
+	URL       string          `json:"url"`
+	QRCode    string          `json:"qrcode"`
 }
 
 func flexInt(raw json.RawMessage) int {
@@ -145,14 +147,21 @@ func dispatchUpstream(ctx context.Context, ch Channel, order *Order, subject, ba
 		return nil, fmt.Errorf("上游下单失败 (code=%d): %s", code, cleanProviderMessage(msg))
 	}
 	qr := strings.TrimSpace(out.QRCode)
-	payURL := strings.TrimSpace(out.PayURL)
+	payURL := firstNonEmpty(out.PayURL, out.PayURLAlt, out.URL)
+	payURL = resolveUpstreamPayURL(gateway, payURL)
 	res := &DispatchResult{UpstreamTradeNo: strings.TrimSpace(out.TradeNo)}
-	// 三方易支付同时返回 qrcode 与 payurl 时，统一跳转上游返回的 payurl，
-	// 直接使用上游自己的收银台页面（电脑端二维码、手机端拉起支付宝 / 微信均由上游页面负责）。
-	// 仅在缺少 payurl 时才回落为在本收银台渲染上游二维码。
+	// 三方易支付返回了 payurl 时统一跳转上游页面，不接管其二维码。
+	// 若上游只返回了支付宝二维码内容（如 https://qr.alipay.com/... 或 alipays://），
+	// 也直接跳转到支付宝的二维码链接，避免在本网关渲染二维码。
 	if payURL != "" {
 		res.Mode = ModeRedirect
 		res.PayURL = payURL
+		res.CodeURL = qr
+		return res, nil
+	}
+	if redirect := UpstreamAlipayQRCodeURL(qr, order.Type); redirect != "" {
+		res.Mode = ModeRedirect
+		res.PayURL = redirect
 		res.CodeURL = qr
 		return res, nil
 	}
@@ -166,6 +175,56 @@ func dispatchUpstream(ctx context.Context, ch Channel, order *Order, subject, ba
 		return res, nil
 	}
 	return nil, errors.New("上游下单成功但未返回 qrcode 或 payurl")
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if s := strings.TrimSpace(v); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// resolveUpstreamPayURL 把上游返回的相对跳转地址补全为绝对地址。
+func resolveUpstreamPayURL(gateway, payURL string) string {
+	payURL = strings.TrimSpace(payURL)
+	if payURL == "" {
+		return ""
+	}
+	u, err := url.Parse(payURL)
+	if err != nil || u.IsAbs() {
+		return payURL
+	}
+	base, err := url.Parse(strings.TrimSpace(gateway))
+	if err != nil || base.Scheme == "" || base.Host == "" {
+		return payURL
+	}
+	return base.ResolveReference(u).String()
+}
+
+// UpstreamAlipayQRCodeURL 返回支付宝二维码内容对应的可跳转地址；非支付宝或不可直接访问时返回空。
+func UpstreamAlipayQRCodeURL(qr, payType string) string {
+	if PayTypeBase(payType) != "alipay" {
+		return ""
+	}
+	qr = strings.TrimSpace(qr)
+	if qr == "" || isImageURL(qr) {
+		return ""
+	}
+	lower := strings.ToLower(qr)
+	if strings.HasPrefix(lower, "alipays://") {
+		return qr
+	}
+	u, err := url.Parse(qr)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "alipay.com" || strings.HasSuffix(host, ".alipay.com") {
+		return qr
+	}
+	return ""
 }
 
 func queryUpstream(ctx context.Context, cfg ChannelConfig, order *Order) (*QueryResult, error) {
