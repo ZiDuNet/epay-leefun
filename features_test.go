@@ -628,3 +628,62 @@ INSERT INTO name_rules(label,source,match_type,target,scope,priority,enabled,cre
 	}
 	_ = store2.Close()
 }
+
+func TestUpstreamAlipayMobilePrefersPayURL(t *testing.T) {
+	app, store, ctx, _ := newTestApp(t, nil)
+	upstream := newMockUpstream(t, "5400", "mobile-ali-key")
+	saveTestChannel(t, store, Channel{
+		ID: "ch_ali_up", Name: "亿云支付宝", Code: "yiyun", Kind: KindEpay, Enabled: true, Priority: 10,
+		PayTypes: "alipay", Config: ChannelConfig{GatewayURL: upstream.server.URL, PID: "5400", Key: "mobile-ali-key"},
+	})
+	gw := httptest.NewServer(app.Handler())
+	t.Cleanup(gw.Close)
+
+	// 手机浏览器：收银台应自动跳转上游 payurl，而不是接管二维码。
+	client := mobileTestClient(true)
+	loc, tradeNo := submitMobileOrder(t, client, gw.URL, "yiyun-alipay", "UP-ALI-MOBILE-1", uaMobileSafari)
+	resp, html := doUARequest(t, client, loc, uaMobileSafari)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("cashier status = %d", resp.StatusCode)
+	}
+	wantPayURL := upstream.server.URL + "/cashier/UP000001"
+	if !strings.Contains(html, wantPayURL) || !strings.Contains(html, "打开支付宝") ||
+		!strings.Contains(html, `"auto_redirect":true`) || !strings.Contains(html, `"mode":"redirect"`) {
+		t.Fatalf("mobile cashier should redirect to upstream payurl, html=%.800s", html)
+	}
+	if strings.Contains(html, "data:image/png;base64,") {
+		t.Fatal("mobile cashier should not render QR code when upstream payurl is available")
+	}
+	order, err := store.GetOrderByTradeNo(ctx, tradeNo)
+	if err != nil {
+		t.Fatalf("load order: %v", err)
+	}
+	if order.Mode != ModeRedirect || order.PayURL != wantPayURL || order.CodeURL != upstream.qr || order.PayScene != SceneMobile {
+		t.Fatalf("unexpected mobile upstream order: %+v", order)
+	}
+
+	// 同一订单在电脑端打开：仍可用上游二维码。
+	_, pcHTML, _ := httpGetBody(t, loc)
+	if !strings.Contains(pcHTML, "data:image/png;base64,") || !strings.Contains(pcHTML, `"mode":"qrcode"`) {
+		t.Fatalf("pc cashier should keep upstream QR, html=%.800s", pcHTML)
+	}
+
+	// mapi + device=mobile 直接返回 redirect 模式，不再返回二维码。
+	params := baseMapiParams("UP-ALI-MOBILE-2", "yiyun-alipay", "商品", "1.00", "https://merchant.example/notify")
+	params["device"] = "mobile"
+	mresp := callMapi(t, gw.URL, params, testMerchantSecret)
+	if mresp.Code != 1 || mresp.Mode != ModeRedirect || mresp.QRCode != "" || mresp.PayURL != gw.URL+"/pay/"+mresp.TradeNo {
+		t.Fatalf("unexpected mobile mapi response: %+v", mresp)
+	}
+
+	// 支付宝 App 内打开同样优先跳转 payurl。
+	loc2, tradeNo2 := submitMobileOrder(t, client, gw.URL, "yiyun-alipay", "UP-ALI-MOBILE-3", uaAlipay)
+	_, aliHTML := doUARequest(t, client, loc2, uaAlipay)
+	if !strings.Contains(aliHTML, upstream.server.URL+"/cashier/") || !strings.Contains(aliHTML, `"auto_redirect":true`) {
+		t.Fatalf("alipay in-app cashier should redirect to upstream payurl, html=%.800s", aliHTML)
+	}
+	order2, _ := store.GetOrderByTradeNo(ctx, tradeNo2)
+	if order2.Mode != ModeRedirect || order2.PayScene != SceneAlipay {
+		t.Fatalf("unexpected alipay in-app order: %+v", order2)
+	}
+}

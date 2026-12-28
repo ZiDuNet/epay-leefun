@@ -150,6 +150,12 @@ func dispatchUpstream(ctx context.Context, ch Channel, order *Order, subject, ba
 	if qr != "" {
 		res.CodeURL = qr
 		res.PayURL = payURL
+		// 手机浏览器 / 支付宝内打开时，优先跳转上游返回的 payurl，
+		// 让上游收银台或 H5 页面自动拉起支付宝 App；电脑端继续使用二维码。
+		if payURL != "" && upstreamPrefersRedirect(order) {
+			res.Mode = ModeRedirect
+			return res, nil
+		}
 		if isImageURL(qr) {
 			res.Mode = ModeImage
 		} else {
@@ -163,6 +169,19 @@ func dispatchUpstream(ctx context.Context, ch Channel, order *Order, subject, ba
 		return res, nil
 	}
 	return nil, errors.New("上游下单成功但未返回 qrcode 或 payurl")
+}
+
+// upstreamPrefersRedirect 判断三方易支付订单是否应优先跳转 payurl 而不是展示二维码。
+func upstreamPrefersRedirect(order *Order) bool {
+	if order == nil || PayTypeBase(order.Type) != "alipay" {
+		return false
+	}
+	switch NormalizeScene(order.PayScene) {
+	case SceneMobile, SceneAlipay:
+		return true
+	default:
+		return false
+	}
 }
 
 func queryUpstream(ctx context.Context, cfg ChannelConfig, order *Order) (*QueryResult, error) {

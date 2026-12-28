@@ -418,6 +418,23 @@ func PayTypeText(payType string) string {
 	}
 }
 
+// PayTypeBase 去掉渠道编码前缀后的基础支付方式，例如 yiyun-alipay -> alipay。
+func PayTypeBase(payType string) string {
+	t := strings.ToLower(strings.TrimSpace(payType))
+	switch t {
+	case "wechat", "wx", "weixin":
+		return "wxpay"
+	case "ali":
+		return "alipay"
+	case "wxpay", "alipay", "qqpay":
+		return t
+	}
+	if i := strings.LastIndex(t, "-"); i >= 0 && i+1 < len(t) {
+		return t[i+1:]
+	}
+	return t
+}
+
 func KindText(kind string) string {
 	switch kind {
 	case KindWechat:

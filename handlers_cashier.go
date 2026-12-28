@@ -48,6 +48,28 @@ func makeQRDataURI(content string) (string, error) {
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(png), nil
 }
 
+// effectiveCashierDisplay 根据扫码场景决定三方易支付订单的展示方式。
+// 上游同时返回 qrcode 与 payurl 时：手机浏览器 / 支付宝内优先跳转 payurl 以拉起支付宝 App，
+// 电脑浏览器继续使用二维码；上游只返回其中一种时保持原样。
+func effectiveCashierDisplay(o *Order, scene string) (mode, codeURL, payURL string) {
+	mode, codeURL, payURL = o.Mode, o.CodeURL, o.PayURL
+	if o.ChannelKind != KindEpay || o.Status != StatusPending || PayTypeBase(o.Type) != "alipay" ||
+		codeURL == "" || payURL == "" {
+		return mode, codeURL, payURL
+	}
+	switch NormalizeScene(scene) {
+	case SceneMobile, SceneAlipay:
+		return ModeRedirect, codeURL, payURL
+	case ScenePC:
+		if isImageURL(codeURL) {
+			return ModeImage, codeURL, payURL
+		}
+		return ModeQRCode, codeURL, payURL
+	default:
+		return mode, codeURL, payURL
+	}
+}
+
 func (a *App) handleCashier(w http.ResponseWriter, r *http.Request) {
 	tradeNo := strings.TrimSpace(r.PathValue("trade"))
 	ctx := r.Context()
@@ -86,6 +108,7 @@ func (a *App) handleCashier(w http.ResponseWriter, r *http.Request) {
 	if displayName == "" {
 		displayName = o.Name
 	}
+	displayMode, displayCodeURL, displayPayURL := effectiveCashierDisplay(o, scene)
 	v := cashierView{
 		TradeNo:    o.TradeNo,
 		Money:      o.Money(),
@@ -94,9 +117,9 @@ func (a *App) handleCashier(w http.ResponseWriter, r *http.Request) {
 		TypeText:   PayTypeText(o.Type),
 		Status:     o.Status,
 		StatusText: o.StatusText(),
-		Mode:       o.Mode,
-		CodeURL:    o.CodeURL,
-		PayURL:     o.PayURL,
+		Mode:       displayMode,
+		CodeURL:    displayCodeURL,
+		PayURL:     displayPayURL,
 		CreatedAt:  o.CreatedAt,
 		PaidAt:     o.PaidAt,
 		ClosedAt:   o.ClosedAt,
@@ -110,22 +133,22 @@ func (a *App) handleCashier(w http.ResponseWriter, r *http.Request) {
 		v.ReturnURL = o.ReturnURL
 	}
 	if o.Status == StatusPending {
-		switch o.Mode {
+		switch displayMode {
 		case ModeQRCode:
-			if o.CodeURL == "" {
+			if displayCodeURL == "" {
 				v.ErrorText = "支付二维码尚未生成，请刷新重试。"
-			} else if uri, qerr := makeQRDataURI(o.CodeURL); qerr != nil {
+			} else if uri, qerr := makeQRDataURI(displayCodeURL); qerr != nil {
 				v.ErrorText = "支付二维码生成失败，请刷新重试。"
 			} else {
 				v.QRDataURI = template.URL(uri)
 			}
 		case ModeImage:
-			v.ImageURL = o.CodeURL
+			v.ImageURL = displayCodeURL
 			if v.ImageURL == "" {
 				v.ErrorText = "支付二维码图片缺失，请刷新重试。"
 			}
 		case ModeRedirect, ModePage, ModeH5, ModeWap:
-			if o.PayURL == "" {
+			if displayPayURL == "" {
 				v.ErrorText = "支付跳转地址缺失，请刷新重试。"
 			}
 		case ModeJSAPI:
@@ -139,7 +162,7 @@ func (a *App) handleCashier(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	switch o.Mode {
+	switch displayMode {
 	case ModeH5:
 		v.PayButtonText = "打开微信支付"
 	case ModeWap:
@@ -148,15 +171,23 @@ func (a *App) handleCashier(w http.ResponseWriter, r *http.Request) {
 		v.PayButtonText = "前往支付宝支付"
 	case ModeJSAPI:
 		v.PayButtonText = "立即支付"
+	case ModeRedirect:
+		if PayTypeBase(o.Type) == "alipay" {
+			v.PayButtonText = "打开支付宝"
+		} else {
+			v.PayButtonText = "前往支付"
+		}
 	default:
 		v.PayButtonText = "前往支付"
 	}
 	// 微信内置浏览器会拦截支付宝链接与支付宝 App 跳转，此时不自动跳转，改为明确提示用户到浏览器打开。
-	if o.Status == StatusPending && scene == SceneWeChat && o.ChannelKind == KindAlipay && (o.Mode == ModeWap || o.Mode == ModePage) {
+	if o.Status == StatusPending && scene == SceneWeChat && PayTypeBase(o.Type) == "alipay" &&
+		(o.ChannelKind == KindAlipay || o.ChannelKind == KindEpay) &&
+		(displayMode == ModeWap || displayMode == ModePage || displayMode == ModeRedirect) {
 		v.WeChatAlipayHint = true
 	}
 	var jsapiParams map[string]string
-	if o.Status == StatusPending && o.Mode == ModeJSAPI && v.ErrorText == "" {
+	if o.Status == StatusPending && displayMode == ModeJSAPI && v.ErrorText == "" {
 		ch, cerr := a.store.GetChannel(ctx, o.ChannelID)
 		if cerr != nil || ch.Kind != KindWechat {
 			v.ErrorText = "微信支付渠道配置不可用，请刷新重试。"
@@ -166,12 +197,12 @@ func (a *App) handleCashier(w http.ResponseWriter, r *http.Request) {
 			jsapiParams = params
 		}
 	}
-	autoRedirect := o.Status == StatusPending && modeAutoRedirects(o.Mode) && v.PayURL != "" && v.ErrorText == "" && !v.WeChatAlipayHint
-	autoJSAPI := o.Status == StatusPending && o.Mode == ModeJSAPI && len(jsapiParams) > 0 && v.ErrorText == ""
+	autoRedirect := o.Status == StatusPending && modeAutoRedirects(displayMode) && v.PayURL != "" && v.ErrorText == "" && !v.WeChatAlipayHint
+	autoJSAPI := o.Status == StatusPending && displayMode == ModeJSAPI && len(jsapiParams) > 0 && v.ErrorText == ""
 	payData := map[string]any{
 		"trade_no":      o.TradeNo,
 		"status":        o.Status,
-		"mode":          o.Mode,
+		"mode":          displayMode,
 		"pay_url":       v.PayURL,
 		"expire_at":     o.ExpireAt,
 		"status_url":    a.cfg.Path("/pay/" + o.TradeNo + "/status"),

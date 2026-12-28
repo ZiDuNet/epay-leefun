@@ -71,7 +71,7 @@
           {{if .WeChatAlipayHint}}
           <div class="alert-box">微信内无法直接拉起支付宝。请点击右上角「···」选择「在浏览器打开」，再完成支付。</div>
           {{else}}
-          <div class="pay-tip">{{if eq .Mode "h5"}}正在前往微信支付…{{else if eq .Mode "wap"}}正在前往支付宝…{{else}}即将前往收银台完成支付…{{end}}<br>若未自动跳转请点击下方按钮。</div>
+          <div class="pay-tip">{{if eq .Mode "h5"}}正在前往微信支付…{{else if eq .Mode "wap"}}正在前往支付宝…{{else if and (eq .Mode "redirect") (eq .TypeText "支付宝")}}正在前往支付宝…{{else}}即将前往收银台完成支付…{{end}}<br>若未自动跳转请点击下方按钮。</div>
           {{end}}
           <a class="btn-pay {{if or (eq .Mode "redirect") .WeChatAlipayHint}}btn-ghost{{end}}" id="payBtn" href="{{.PayURL}}">{{.PayButtonText}} ¥{{.Money}}</a>
           {{if .WeChatAlipayHint}}<button class="btn-pay btn-ghost" type="button" id="copyLinkBtn" data-link="{{.PayURL}}">复制支付链接</button>{{end}}

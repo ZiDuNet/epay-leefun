@@ -344,6 +344,7 @@ PY
 - 响应解析 `code=1` 与 `qrcode` / `payurl` / `trade_no`：
   - `qrcode` 非空且看起来是图片 URL（`.png/.jpg/.jpeg/.gif/.webp/.bmp/.svg` 或 `data:image/`）时按图片展示（`mode=image`），否则作为二维码内容（`mode=qrcode`）；
   - 否则使用 `payurl` 跳转（`mode=redirect`）。
+  - 当上游同时返回 `qrcode` 与 `payurl` 时：电脑端继续展示二维码（`order.CodeURL` 为二维码，同时保留 `payurl` 备用）；手机浏览器或支付宝内打开时优先跳转上游 `payurl`（`mode=redirect`、`qrcode` 为空），由上游收银台 / H5 页面自动拉起支付宝 App。`submit.php` 按收银台浏览器 UA 判断场景，`mapi.php` 按 `device` 判断；即使订单先在电脑端派单，手机打开同一收银台链接也会自动切换为跳转模式。
 - 异步通知：`{BASE_URL}/notify/epay/{渠道ID}`（GET/POST 均支持），严格使用上游密钥验签、核对 PID、订单号与金额；成功后返回 `success`。
 - 查单：`GET {gateway}/api.php?act=order&pid=...&key=<上游商户密钥>&out_trade_no=...`，用于巡检补单。查单请求携带商户密钥并通过 HTTPS 发出；部分易支付平台的响应签名规则与请求不一致，因此不强制校验响应 `sign`，查单返回的已支付状态会核对金额后用于补单。
 - 上游同步返回：`{BASE_URL}/return/epay/{渠道ID}` 读取 `out_trade_no` 跳回本地收银台。
@@ -362,9 +363,9 @@ PY
 | 付款人环境 | 微信直连 | 支付宝直连 | 三方易支付 |
 |---|---|---|---|
 | 电脑浏览器 | Native 扫码 | `auto`：precreate 扫码，无权限回落 page | 透传 `device=pc`，按上游返回展示二维码或跳转 |
-| 手机浏览器（Safari / Chrome 等） | 微信 H5 支付 `h5_url` 自动跳转；失败回落扫码 | `alipay.trade.wap.pay` 自动跳转拉起支付宝 | 透传 `device=mobile`，按上游的 payurl / 二维码处理 |
+| 手机浏览器（Safari / Chrome 等） | 微信 H5 支付 `h5_url` 自动跳转；失败回落扫码 | `alipay.trade.wap.pay` 自动跳转拉起支付宝 | 透传 `device=mobile`；支付宝订单优先跳转上游 `payurl` 拉起支付宝 App，电脑端仍按二维码展示 |
 | 微信内置浏览器 | 配置公众号 AppSecret：OAuth + JSAPI 自动调起；否则长按识别二维码 | 无法直接拉起支付宝，收银台提示到浏览器打开 | 透传 `device=mobile`，按上游返回处理 |
-| 支付宝内置浏览器 | 使用 H5 下单；若无法拉起微信可改用其他方式 | WAP 支付 | 透传 `device=mobile` |
+| 支付宝内置浏览器 | 使用 H5 下单；若无法拉起微信可改用其他方式 | WAP 支付 | 透传 `device=mobile`；支付宝订单优先跳转上游 `payurl` |
 
 - 场景由下单入口决定：`submit.php` 延迟到收银台页面打开时读取浏览器 `User-Agent`；`mapi.php` 使用调用方传入的 `device`（缺省时参考请求 UA）。
 - 微信内 JSAPI 需要：微信支付商户平台的 AppID 与公众号 AppID 一致、公众号配置 `AppSecret`、公众号后台配置网页授权域名为 `BASE_URL` 的域名、对外访问地址为公网 HTTPS。
