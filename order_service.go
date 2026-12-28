@@ -285,7 +285,7 @@ func (a *App) EnsureDispatched(ctx context.Context, order *Order, base, scene st
 			failures = append(failures, "请求已取消")
 			break
 		}
-		resolved := ResolveProductName(rules, cur.Name, ch.Kind, ch.ID, cur.TradeNo, cur.Money(), settings.DefaultOrderName)
+		resolved := ResolveProductName(rules, cur.PID, cur.Name, ch.Kind, ch.ID, cur.TradeNo, cur.Money(), settings.DefaultOrderName)
 		subject := ChannelSubject(ch.Kind, resolved.Name)
 		dispatchOrder := *cur
 		dispatchOrder.ChannelID = ch.ID

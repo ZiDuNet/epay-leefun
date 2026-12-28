@@ -63,6 +63,9 @@ func run(cfg *Config) error {
 			log.Printf("[bootstrap] 已初始化默认商户 PID=%s（密钥来自 EPAY_KEY）", boot.MerchantPID)
 		}
 	}
+	if boot.PlatformRSAKeyGenerated {
+		log.Printf("[bootstrap] 已生成平台 RSA 密钥对，公钥可在后台「系统设置」查看；RSA 商户回调将使用该密钥签名")
+	}
 
 	// 后台任务
 	var workers sync.WaitGroup

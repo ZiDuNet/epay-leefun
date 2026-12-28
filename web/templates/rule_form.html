@@ -14,6 +14,14 @@
           <input id="label" name="label" type="text" value="{{.Label}}" maxlength="60" placeholder="例如：把 TUC1 显示为 AI 服务费">
         </div>
         <div class="field">
+          <label for="merchant_pid">所属商户 <span class="req">*</span></label>
+          <select id="merchant_pid" name="merchant_pid" required>
+            {{range .Merchants}}
+            <option value="{{.PID}}" {{if eq $.MerchantPID .PID}}selected{{end}}>{{.Name}}（PID {{.PID}}）</option>
+            {{end}}
+          </select>
+        </div>
+        <div class="field">
           <label for="match_type">匹配方式 <span class="req">*</span></label>
           <select id="match_type" name="match_type">
             <option value="contains" {{if eq .MatchType "contains"}}selected{{end}}>包含（不区分大小写）</option>
@@ -23,13 +31,13 @@
         </div>
         <div class="field span-2">
           <label for="source">匹配内容 <span class="req">*</span></label>
-          <input id="source" name="source" type="text" class="mono" value="{{.Source}}" maxlength="200" placeholder="例如 TUC1 或 ^TUC\\d+$" required>
-          <div class="hint">包含 / 完全匹配时填 <code>*</code> 表示匹配任意商品名，可作为某渠道的兜底命名规则。正则使用 Go RE2 语法并默认不区分大小写。</div>
+          <input id="source" name="source" type="text" class="mono" value="{{.Source}}" maxlength="200" placeholder="例如 TUC 或 ^TUC(\d+)$" required>
+          <div class="hint">包含 / 完全匹配时填 <code>*</code> 表示匹配该商户任意商品名，可作为某渠道的兜底命名规则。正则使用 Go RE2 语法并默认不区分大小写。</div>
         </div>
         <div class="field span-2">
           <label for="target">目标商品名模板 <span class="req">*</span></label>
           <input id="target" name="target" type="text" value="{{.Target}}" maxlength="120" placeholder="例如 AI 服务费 ¥{money}" required>
-          <div class="hint">占位符：<code>{name}</code> 原始商品名、<code>{money}</code> 订单金额、<code>{trade_no}</code> 平台单号。模板最多 120 个字符，最终会按渠道上限裁剪。</div>
+          <div class="hint">占位符：<code>{name}</code> 原始商品名、<code>{money}</code> 订单金额、<code>{trade_no}</code> 平台单号；包含/完全匹配可用 <code>{matched}</code>、<code>{rest}</code>；正则可用 <code>{0}</code>、<code>{1}</code>…<code>{9}</code>。例：匹配 <code>TUC</code>（包含）+ 目标 <code>AI服务-{rest}</code>，可把 TUC1/TUC2 变成 AI服务-1/AI服务-2。模板最多 120 个字符，最终按渠道上限裁剪。</div>
         </div>
         <div class="field">
           <label for="scope">生效范围 <span class="req">*</span></label>

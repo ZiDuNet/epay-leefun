@@ -12,6 +12,20 @@
     var target = event.target;
     if (!(target instanceof Element)) return;
     var copyEl = target.closest('[data-copy]');
+    var copyTargetBtn = target.closest('[data-copy-target]');
+    if (copyTargetBtn) {
+      var sel = copyTargetBtn.getAttribute('data-copy-target') || '';
+      var input = sel ? document.querySelector(sel) : null;
+      var value = input && 'value' in input ? input.value : (input ? input.textContent : '');
+      if (navigator.clipboard && value) {
+        navigator.clipboard.writeText(value).then(function () {
+          var old = copyTargetBtn.textContent;
+          copyTargetBtn.textContent = '已复制';
+          setTimeout(function () { copyTargetBtn.textContent = old; }, 1400);
+        }).catch(function () {});
+      }
+      return;
+    }
     if (copyEl) {
       var text = copyEl.getAttribute('data-copy') || '';
       if (navigator.clipboard && text) {

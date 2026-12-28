@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -39,11 +40,11 @@ func (a *App) verifyEpayOrderRequest(r *http.Request, w http.ResponseWriter) (ma
 	if err != nil || !m.Enabled {
 		return params, nil, errors.New("商户不存在或已停用")
 	}
-	if st := strings.TrimSpace(params["sign_type"]); st != "" && !strings.EqualFold(st, "MD5") {
-		return params, m, errors.New("仅支持 MD5 签名")
+	if err := VerifyMerchantRequest(params, m); err != nil {
+		return params, m, err
 	}
-	if !EpayVerify(params, m.Secret) {
-		return params, m, errors.New("签名校验失败")
+	if err := validateMerchantRequestDomain(m, r, params); err != nil {
+		return params, m, err
 	}
 	return params, m, nil
 }
@@ -152,13 +153,24 @@ func (a *App) handleAPI(w http.ResponseWriter, r *http.Request) {
 		fail("商户不存在")
 		return
 	}
-	if key := params["key"]; key != "" {
-		if !SecureEqual(key, m.Secret) {
+	if m.IsRSA() {
+		if err := VerifyMerchantRequest(params, m); err != nil {
+			fail(err.Error())
+			return
+		}
+	} else {
+		if key := params["key"]; key != "" {
+			if !SecureEqual(key, m.Secret) {
+				fail("密钥校验失败")
+				return
+			}
+		} else if !EpayVerify(params, m.Secret) {
 			fail("密钥校验失败")
 			return
 		}
-	} else if !EpayVerify(params, m.Secret) {
-		fail("密钥校验失败")
+	}
+	if err := validateMerchantRequestDomain(m, r, nil); err != nil {
+		fail(err.Error())
 		return
 	}
 	act := strings.ToLower(strings.TrimSpace(params["act"]))
@@ -203,6 +215,28 @@ func (a *App) handleAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	if o.Status == StatusPaid && o.PaidAt > 0 {
 		resp["endtime"] = time.Unix(o.PaidAt, 0).Format("2006-01-02 15:04:05")
+	}
+	if m.IsRSA() {
+		privateKey, err := a.platformRSAPrivateKey(ctx)
+		if err != nil {
+			fail("平台 RSA 私钥不可用")
+			return
+		}
+		now := time.Now().Unix()
+		signFields := make(map[string]string, len(resp)+3)
+		for k, v := range resp {
+			signFields[k] = fmt.Sprint(v)
+		}
+		signFields["code"] = "0"
+		signFields["timestamp"] = strconv.FormatInt(now, 10)
+		if err := EpayRSASignParams(signFields, privateKey, true); err != nil {
+			fail("签名查询响应失败")
+			return
+		}
+		resp["code"] = 0
+		resp["timestamp"] = now
+		resp["sign_type"] = "RSA"
+		resp["sign"] = signFields["sign"]
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

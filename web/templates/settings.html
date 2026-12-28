@@ -37,6 +37,25 @@
             <span><strong>自动关闭超时订单</strong><small>后台每 {{.Runtime.SweepInterval}} 扫描一次待支付订单；关闭后若渠道仍回调支付成功，会标记为「超时补付」并正常入账回调。</small></span>
           </label>
         </div>
+        <div class="field span-2">
+          <label for="frame_ancestors">后台 iframe 允许嵌入的父页面来源</label>
+          <textarea id="frame_ancestors" name="frame_ancestors" rows="3" spellcheck="false" placeholder="例如：https://console.example.com&#10;或 https://*.leefun.top">{{.Settings.AdminFrameAncestors}}</textarea>
+          <div class="hint">每行/逗号分隔一个来源，支持 <code>'self'</code>、<code>https://console.example.com</code>、<code>https://*.leefun.top</code>（通配一级或多级子域，不含主域本身）。留空则禁止任何页面用 iframe 嵌入后台。跨站 iframe 建议使用 HTTPS；当前响应头：<code>{{.FrameAncestorsHeader}}</code></div>
+        </div>
+        <div class="field span-2">
+          <label>平台 RSA 公钥（RSA 商户验签用）</label>
+          <textarea id="platform_rsa_public_key" readonly rows="5" class="mono" spellcheck="false">{{.PlatformRSAPublicKey}}</textarea>
+          <div class="hint">首次启动自动生成平台 RSA 密钥对。RSA 模式商户需把该公钥填写到业务系统（如 New API）的「平台公钥」配置，用于验证异步通知、同步返回与查询响应签名。<button class="btn btn-sm btn-ghost" type="button" data-copy-target="#platform_rsa_public_key">复制公钥</button></div>
+        </div>
+        <div class="field span-2">
+          <label>平台 RSA 私钥（仅管理员可见，备份/迁移用）</label>
+          <textarea id="platform_rsa_private_key_current" readonly rows="5" class="mono" spellcheck="false">{{.Settings.PlatformRSAPrivateKey}}</textarea>
+          <div class="hint">请妥善保管，仅用于本网关给 RSA 商户的异步通知、同步返回与查单响应签名；不要填到业务系统。<button class="btn btn-sm btn-ghost" type="button" data-copy-target="#platform_rsa_private_key_current">复制私钥</button></div>
+        </div>
+        <div class="field span-2">
+          <label for="platform_rsa_private_key">更换平台 RSA 私钥（可选）</label>
+          <textarea id="platform_rsa_private_key" name="platform_rsa_private_key" rows="3" spellcheck="false" placeholder="已配置，留空保持不变；如需更换请粘贴 PKCS#8 / PKCS#1 私钥 PEM。更换后需同步更新所有 RSA 商户的「平台公钥」"></textarea>
+        </div>
       </div>
       <div class="form-actions left">
         <button class="btn btn-primary btn-lg" type="submit">保存系统设置</button>
@@ -49,6 +68,7 @@
         <dl class="kv-list">
           <div><dt>易支付基址</dt><dd class="mono break">{{if .EffectiveBase}}{{.EffectiveBase}}{{else}}未配置{{end}}</dd></div>
           <div><dt>跳转收银台</dt><dd class="mono break">{{if .EffectiveBase}}{{.EffectiveBase}}/submit.php{{else}}/submit.php{{end}}</dd></div>
+          <div><dt>RSA 提交入口</dt><dd class="mono break">{{if .EffectiveBase}}{{.EffectiveBase}}{{end}}/api/pay/submit</dd></div>
           <div><dt>统一下单 API</dt><dd class="mono break">{{if .EffectiveBase}}{{.EffectiveBase}}/mapi.php{{else}}/mapi.php{{end}}</dd></div>
           <div><dt>订单查询 API</dt><dd class="mono break">{{if .EffectiveBase}}{{.EffectiveBase}}/api.php{{else}}/api.php{{end}}</dd></div>
           <div><dt>微信回调模板</dt><dd class="mono break">{{if .EffectiveBase}}{{.EffectiveBase}}{{end}}/notify/wechat/{渠道ID}</dd></div>

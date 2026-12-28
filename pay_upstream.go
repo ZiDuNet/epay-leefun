@@ -94,7 +94,7 @@ func dispatchUpstream(ctx context.Context, ch Channel, order *Order, subject, ba
 	}
 	params := map[string]string{
 		"pid":          strings.TrimSpace(cfg.PID),
-		"type":         order.Type,
+		"type":         ch.UpstreamPayType(order.Type),
 		"out_trade_no": order.TradeNo,
 		"notify_url":   publicURL(baseURL, "/notify/epay/"+ch.ID),
 		"return_url":   publicURL(baseURL, "/return/epay/"+ch.ID),

@@ -36,6 +36,11 @@
           <input id="pay_types" name="pay_types" type="text" value="{{.PayTypes}}" placeholder="wxpay,alipay,qqpay" required>
           <div class="hint">逗号分隔，直接透传给上游易支付平台的 type 参数；填写 <code>*</code> 表示全部方式。</div>
         </div>
+        <div class="field span-2">
+          <label for="code">渠道编码（可选，用于区分多个三方平台的支付方式）</label>
+          <input id="code" name="code" type="text" class="mono" value="{{.Code}}" maxlength="32" placeholder="例如 yiyun">
+          <div class="hint">填写后，可在本网关对外使用 <code>渠道编码-支付方式</code> 指定本渠道，例如编码 <code>yiyun</code>、支付方式 <code>alipay,wxpay</code>，接入方传 <code>type=yiyun-alipay</code> 或 <code>type=yiyun-wxpay</code>；调用上游时仍会还原为 <code>alipay</code> / <code>wxpay</code>。不传编码前缀时仍按优先级路由。</div>
+        </div>
         {{else}}
         <div class="field span-2">
           <label>支持的支付方式</label>

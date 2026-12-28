@@ -13,9 +13,9 @@
   <div class="card-head"><div><h2>接入信息</h2><p>业务系统按标准易支付协议对接</p></div></div>
   <div class="connect-grid">
     <div><span>接口基址</span><code>{{if .APIBase}}{{.APIBase}}{{else}}请先在系统设置中配置对外访问地址{{end}}</code></div>
-    <div><span>下单入口</span><code>/submit.php（跳转收银台） / /mapi.php（JSON）</code></div>
+    <div><span>下单入口</span><code>/submit.php（MD5 跳转） / /api/pay/submit（RSA 跳转） / /mapi.php（JSON）</code></div>
     <div><span>查单入口</span><code>/api.php?act=order</code></div>
-    <div><span>签名算法</span><code>MD5：参数排序拼接后直接追加商户密钥</code></div>
+    <div><span>签名算法</span><code>MD5 兼容旧协议；RSA 使用 SHA256WithRSA，商户私钥签名请求、平台公钥验签回调</code></div>
   </div>
 </section>
 
@@ -24,13 +24,15 @@
   {{if .Merchants}}
   <div class="table-wrap">
     <table class="data-table">
-      <thead><tr><th>商户号 PID</th><th>商户名称</th><th>商户密钥</th><th>允许的支付方式</th><th>状态</th><th>更新时间</th><th class="right">操作</th></tr></thead>
+      <thead><tr><th>商户号 PID</th><th>商户名称</th><th>签名方式</th><th>商户密钥</th><th>准入域名</th><th>允许的支付方式</th><th>状态</th><th>更新时间</th><th class="right">操作</th></tr></thead>
       <tbody>
         {{range .Merchants}}
         <tr>
           <td class="mono strong">{{.PID}}</td>
           <td>{{.Name}}</td>
+          <td><span class="badge {{if .IsRSA}}badge-blue{{else}}badge-gray{{end}}">{{if .IsRSA}}RSA{{else}}MD5{{end}}</span></td>
           <td class="mono muted">{{maskSecret .Secret}}</td>
+          <td class="muted">{{if .AllowedDomains}}<span class="pre-line">{{.AllowedDomains}}</span>{{else}}不限制{{end}}</td>
           <td>{{if eq .AllowedTypes "*"}}<span class="badge badge-blue">全部方式</span>{{else}}{{.AllowedTypes}}{{end}}</td>
           <td><span class="badge {{if .Enabled}}badge-green{{else}}badge-gray{{end}}">{{if .Enabled}}启用{{else}}停用{{end}}</span></td>
           <td class="muted nowrap">{{fmtTime .UpdatedAt}}</td>

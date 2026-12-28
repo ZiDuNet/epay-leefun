@@ -34,16 +34,36 @@ type Settings struct {
 	AutoClose        bool
 	MinAmount        string
 	DefaultOrderName string
+	// AdminFrameAncestors 为后台 iframe 允许的父页面来源列表（CSP frame-ancestors 语法，空格分隔）；为空则禁止 iframe。
+	AdminFrameAncestors string
+	// PlatformRSAPrivateKey 为平台 RSA 私钥（PEM）；用于给 RSA 商户签名回调/同步返回/查询响应。仅内部使用，不回显。
+	PlatformRSAPrivateKey string
 }
 
 type Merchant struct {
-	PID          string
-	Name         string
-	Secret       string
-	Enabled      bool
-	AllowedTypes string
-	CreatedAt    int64
-	UpdatedAt    int64
+	PID            string
+	Name           string
+	Secret         string
+	SignType       string
+	RSAPublicKey   string
+	RSAPrivateKey  string
+	AllowedDomains string
+	Enabled        bool
+	AllowedTypes   string
+	CreatedAt      int64
+	UpdatedAt      int64
+}
+
+// EffectiveSignType 返回 md5 或 rsa；旧数据默认 md5。
+func (m Merchant) EffectiveSignType() string {
+	if strings.EqualFold(strings.TrimSpace(m.SignType), "rsa") {
+		return "rsa"
+	}
+	return "md5"
+}
+
+func (m Merchant) IsRSA() bool {
+	return m.EffectiveSignType() == "rsa"
 }
 
 // AllowedTypeList 返回 nil 表示不限制（"*"）。
@@ -95,6 +115,7 @@ type ChannelConfig struct {
 type Channel struct {
 	ID        string
 	Name      string
+	Code      string
 	Kind      string
 	Enabled   bool
 	Priority  int
@@ -118,19 +139,51 @@ func (c Channel) KindText() string {
 }
 
 func (c Channel) SupportsType(payType string) bool {
+	_, ok := c.upstreamTypeFor(payType)
+	return ok
+}
+
+func (c Channel) upstreamTypeFor(payType string) (string, bool) {
+	payType = strings.ToLower(strings.TrimSpace(payType))
+	if payType == "" {
+		return "", false
+	}
 	switch c.Kind {
 	case KindWechat:
-		return payType == "wxpay"
+		return payType, payType == "wxpay"
 	case KindAlipay:
-		return payType == "alipay"
-	default:
-		for _, t := range splitTypeList(c.PayTypes) {
-			if t == "*" || t == payType {
+		return payType, payType == "alipay"
+	}
+	types := splitTypeList(c.PayTypes)
+	matches := func(t string) bool {
+		for _, item := range types {
+			if item == "*" || item == t {
 				return true
 			}
 		}
 		return false
 	}
+	if matches(payType) {
+		return payType, true
+	}
+	if code := strings.ToLower(strings.TrimSpace(c.Code)); code != "" {
+		prefix := code + "-"
+		if strings.HasPrefix(payType, prefix) {
+			base := strings.TrimPrefix(payType, prefix)
+			if base != "" && matches(base) {
+				return base, true
+			}
+		}
+	}
+	return "", false
+}
+
+// UpstreamPayType 返回传给三方易支付上游的 type 参数（去掉渠道编码前缀）。
+func (c Channel) UpstreamPayType(payType string) string {
+	if base, ok := c.upstreamTypeFor(payType); ok {
+		return base
+	}
+	return payType
 }
 
 func (c Channel) PayTypesDisplay() string {
@@ -147,16 +200,17 @@ func (c Channel) PayTypesDisplay() string {
 }
 
 type NameRule struct {
-	ID        int64
-	Label     string
-	Source    string
-	MatchType string
-	Target    string
-	Scope     string
-	Priority  int
-	Enabled   bool
-	CreatedAt int64
-	UpdatedAt int64
+	ID          int64
+	MerchantPID string
+	Label       string
+	Source      string
+	MatchType   string
+	Target      string
+	Scope       string
+	Priority    int
+	Enabled     bool
+	CreatedAt   int64
+	UpdatedAt   int64
 }
 
 type Order struct {
@@ -333,6 +387,16 @@ func PayTypeText(payType string) string {
 		if payType == "" {
 			return "—"
 		}
+		if i := strings.LastIndex(payType, "-"); i >= 0 && i+1 < len(payType) {
+			switch payType[i+1:] {
+			case "wxpay":
+				return "微信支付"
+			case "alipay":
+				return "支付宝"
+			case "qqpay":
+				return "QQ 钱包"
+			}
+		}
 		return payType
 	}
 }
@@ -350,7 +414,7 @@ func KindText(kind string) string {
 	}
 }
 
-var payTypePattern = regexp.MustCompile(`^[a-z0-9_]{1,20}$`)
+var payTypePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 
 // NormalizePayType 归一常见别名并校验格式。
 func NormalizePayType(raw string) (string, error) {

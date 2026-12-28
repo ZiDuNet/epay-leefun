@@ -6,14 +6,15 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 )
 
-// paymentParams 生成标准易支付通知/同步返回参数，并附上商户密钥签名。
-func paymentParams(o *Order, secret string) map[string]string {
+// paymentParams 生成标准易支付通知/同步返回参数，并按商户签名方式生成 MD5 或 RSA 签名。
+func (a *App) paymentParams(ctx context.Context, o *Order, m *Merchant) (map[string]string, error) {
 	params := map[string]string{
 		"pid":          o.PID,
 		"trade_no":     o.TradeNo,
@@ -22,10 +23,24 @@ func paymentParams(o *Order, secret string) map[string]string {
 		"name":         o.Name,
 		"money":        o.Money(),
 		"trade_status": "TRADE_SUCCESS",
-		"sign_type":    "MD5",
 	}
-	params["sign"] = EpaySign(params, secret)
-	return params
+	if m.IsRSA() {
+		params["sign_type"] = "RSA"
+		params["timestamp"] = strconv.FormatInt(time.Now().Unix(), 10)
+		// go-epay 的 RSA 验签拒绝值中包含 &，通知中仅商品名可能出现该字符。
+		params["name"] = strings.ReplaceAll(params["name"], "&", " ")
+		key, err := a.platformRSAPrivateKey(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := EpayRSASignParams(params, key, false); err != nil {
+			return nil, err
+		}
+		return params, nil
+	}
+	params["sign_type"] = "MD5"
+	params["sign"] = EpaySign(params, m.Secret)
+	return params, nil
 }
 
 func appendQueryParams(target string, params map[string]string) (string, error) {
@@ -57,7 +72,11 @@ func (a *App) SignedReturnURL(ctx context.Context, o *Order) string {
 	if err != nil {
 		return o.ReturnURL
 	}
-	target, err := appendQueryParams(o.ReturnURL, paymentParams(o, m.Secret))
+	params, err := a.paymentParams(ctx, o, m)
+	if err != nil {
+		return o.ReturnURL
+	}
+	target, err := appendQueryParams(o.ReturnURL, params)
 	if err != nil {
 		return o.ReturnURL
 	}
@@ -205,7 +224,11 @@ func (n *Notifier) SendNow(ctx context.Context, tradeNo string) {
 		finishFailure(o, "商户不存在，无法签名回调")
 		return
 	}
-	params := paymentParams(o, m.Secret)
+	params, err := n.app.paymentParams(finishCtx, o, m)
+	if err != nil {
+		finishFailure(o, "生成商户回调签名失败: "+err.Error())
+		return
+	}
 	target, err := appendQueryParams(o.NotifyURL, params)
 	if err != nil {
 		finishFailure(o, "回调地址无效: "+err.Error())

@@ -34,6 +34,10 @@ CREATE TABLE IF NOT EXISTS merchants (
 	pid TEXT PRIMARY KEY,
 	name TEXT NOT NULL,
 	secret TEXT NOT NULL,
+	sign_type TEXT NOT NULL DEFAULT 'md5',
+	rsa_public_key TEXT NOT NULL DEFAULT '',
+	rsa_private_key TEXT NOT NULL DEFAULT '',
+	allowed_domains TEXT NOT NULL DEFAULT '',
 	enabled INTEGER NOT NULL DEFAULT 1,
 	allowed_types TEXT NOT NULL DEFAULT '*',
 	created_at INTEGER NOT NULL,
@@ -42,6 +46,7 @@ CREATE TABLE IF NOT EXISTS merchants (
 CREATE TABLE IF NOT EXISTS channels (
 	id TEXT PRIMARY KEY,
 	name TEXT NOT NULL,
+	code TEXT NOT NULL DEFAULT '',
 	kind TEXT NOT NULL,
 	enabled INTEGER NOT NULL DEFAULT 1,
 	priority INTEGER NOT NULL DEFAULT 100,
@@ -52,6 +57,7 @@ CREATE TABLE IF NOT EXISTS channels (
 );
 CREATE TABLE IF NOT EXISTS name_rules (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	merchant_pid TEXT NOT NULL DEFAULT '',
 	label TEXT NOT NULL DEFAULT '',
 	source TEXT NOT NULL,
 	match_type TEXT NOT NULL DEFAULT 'contains',
@@ -154,6 +160,32 @@ func OpenStore(dataDir string) (*Store, error) {
 			return nil, fmt.Errorf("迁移订单表字段 %s 失败: %w", col.name, err)
 		}
 	}
+	for _, col := range []struct{ name, ddl string }{
+		{"sign_type", "sign_type TEXT NOT NULL DEFAULT 'md5'"},
+		{"rsa_public_key", "rsa_public_key TEXT NOT NULL DEFAULT ''"},
+		{"rsa_private_key", "rsa_private_key TEXT NOT NULL DEFAULT ''"},
+		{"allowed_domains", "allowed_domains TEXT NOT NULL DEFAULT ''"},
+	} {
+		if err := ensureSQLiteColumn(db, "merchants", col.name, col.ddl); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("迁移商户表字段 %s 失败: %w", col.name, err)
+		}
+	}
+	if err := ensureSQLiteColumn(db, "name_rules", "merchant_pid", "merchant_pid TEXT NOT NULL DEFAULT ''"); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("迁移商品名映射字段 merchant_pid 失败: %w", err)
+	}
+	if err := ensureSQLiteColumn(db, "channels", "code", "code TEXT NOT NULL DEFAULT ''"); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("迁移渠道表字段 code 失败: %w", err)
+	}
+	// 兼容旧数据库：历史全局映射规则归属到最早的商户，避免升级后规则失效。
+	if _, err := db.Exec(`UPDATE name_rules SET merchant_pid = (
+		SELECT pid FROM merchants ORDER BY created_at ASC, pid ASC LIMIT 1
+	) WHERE TRIM(merchant_pid) = '' AND EXISTS (SELECT 1 FROM merchants)`); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("迁移历史商品名映射失败: %w", err)
+	}
 	_ = os.Chmod(dbPath, 0o600)
 	return &Store{db: db}, nil
 }
@@ -246,6 +278,8 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 	if v := strings.TrimSpace(vals["default_order_name"]); v != "" {
 		settings.DefaultOrderName = v
 	}
+	settings.AdminFrameAncestors = strings.Join(strings.Fields(vals["admin_frame_ancestors"]), " ")
+	settings.PlatformRSAPrivateKey = vals["platform_rsa_private_key"]
 	return settings, nil
 }
 
@@ -261,12 +295,13 @@ func (s *Store) SetSettingIfEmpty(ctx context.Context, key, value string) error 
 
 func (s *Store) SaveSettings(ctx context.Context, st Settings) error {
 	vals := map[string]string{
-		"site_name":          st.SiteName,
-		"base_url":           st.BaseURL,
-		"order_ttl_minutes":  fmt.Sprintf("%d", st.OrderTTLMinutes),
-		"auto_close":         boolToIntString(st.AutoClose),
-		"min_amount":         st.MinAmount,
-		"default_order_name": st.DefaultOrderName,
+		"site_name":             st.SiteName,
+		"base_url":              st.BaseURL,
+		"order_ttl_minutes":     fmt.Sprintf("%d", st.OrderTTLMinutes),
+		"auto_close":            boolToIntString(st.AutoClose),
+		"min_amount":            st.MinAmount,
+		"default_order_name":    st.DefaultOrderName,
+		"admin_frame_ancestors": st.AdminFrameAncestors,
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -281,6 +316,13 @@ func (s *Store) SaveSettings(ctx context.Context, st Settings) error {
 		}
 	}
 	return tx.Commit()
+}
+
+func (s *Store) SetSetting(ctx context.Context, key, value string) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`,
+		key, value)
+	return err
 }
 
 func boolToInt(b bool) int {
@@ -330,14 +372,17 @@ func (s *Store) SetAdminPassword(ctx context.Context, username, hash string, now
 func scanMerchant(sc interface{ Scan(...any) error }) (*Merchant, error) {
 	var m Merchant
 	var enabled int
-	if err := sc.Scan(&m.PID, &m.Name, &m.Secret, &enabled, &m.AllowedTypes, &m.CreatedAt, &m.UpdatedAt); err != nil {
+	if err := sc.Scan(&m.PID, &m.Name, &m.Secret, &m.SignType, &m.RSAPublicKey, &m.RSAPrivateKey, &m.AllowedDomains, &enabled, &m.AllowedTypes, &m.CreatedAt, &m.UpdatedAt); err != nil {
 		return nil, err
 	}
 	m.Enabled = enabled != 0
+	if strings.TrimSpace(m.SignType) == "" {
+		m.SignType = "md5"
+	}
 	return &m, nil
 }
 
-const merchantColumns = `pid, name, secret, enabled, allowed_types, created_at, updated_at`
+const merchantColumns = `pid, name, secret, sign_type, rsa_public_key, rsa_private_key, allowed_domains, enabled, allowed_types, created_at, updated_at`
 
 func (s *Store) GetMerchant(ctx context.Context, pid string) (*Merchant, error) {
 	m, err := scanMerchant(s.db.QueryRowContext(ctx, `SELECT `+merchantColumns+` FROM merchants WHERE pid=?`, pid))
@@ -365,15 +410,18 @@ func (s *Store) ListMerchants(ctx context.Context) ([]Merchant, error) {
 }
 
 func (s *Store) SaveMerchant(ctx context.Context, m Merchant, create bool) error {
+	if strings.TrimSpace(m.SignType) == "" {
+		m.SignType = "md5"
+	}
 	if create {
 		_, err := s.db.ExecContext(ctx,
-			`INSERT INTO merchants(pid, name, secret, enabled, allowed_types, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?)`,
-			m.PID, m.Name, m.Secret, boolToInt(m.Enabled), m.AllowedTypes, m.CreatedAt, m.UpdatedAt)
+			`INSERT INTO merchants(pid, name, secret, sign_type, rsa_public_key, rsa_private_key, allowed_domains, enabled, allowed_types, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			m.PID, m.Name, m.Secret, m.SignType, m.RSAPublicKey, m.RSAPrivateKey, m.AllowedDomains, boolToInt(m.Enabled), m.AllowedTypes, m.CreatedAt, m.UpdatedAt)
 		return err
 	}
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE merchants SET name=?, secret=?, enabled=?, allowed_types=?, updated_at=? WHERE pid=?`,
-		m.Name, m.Secret, boolToInt(m.Enabled), m.AllowedTypes, m.UpdatedAt, m.PID)
+		`UPDATE merchants SET name=?, secret=?, sign_type=?, rsa_public_key=?, rsa_private_key=?, allowed_domains=?, enabled=?, allowed_types=?, updated_at=? WHERE pid=?`,
+		m.Name, m.Secret, m.SignType, m.RSAPublicKey, m.RSAPrivateKey, m.AllowedDomains, boolToInt(m.Enabled), m.AllowedTypes, m.UpdatedAt, m.PID)
 	if err != nil {
 		return err
 	}
@@ -413,13 +461,13 @@ func (s *Store) CountOrdersByPID(ctx context.Context, pid string) (int, error) {
 
 // ---------- 渠道 ----------
 
-const channelColumns = `id, name, kind, enabled, priority, pay_types, config, created_at, updated_at`
+const channelColumns = `id, name, code, kind, enabled, priority, pay_types, config, created_at, updated_at`
 
 func scanChannel(sc interface{ Scan(...any) error }) (*Channel, error) {
 	var ch Channel
 	var enabled int
 	var cfgRaw string
-	if err := sc.Scan(&ch.ID, &ch.Name, &ch.Kind, &enabled, &ch.Priority, &ch.PayTypes, &cfgRaw, &ch.CreatedAt, &ch.UpdatedAt); err != nil {
+	if err := sc.Scan(&ch.ID, &ch.Name, &ch.Code, &ch.Kind, &enabled, &ch.Priority, &ch.PayTypes, &cfgRaw, &ch.CreatedAt, &ch.UpdatedAt); err != nil {
 		return nil, err
 	}
 	cfg, err := ParseChannelConfig(cfgRaw)
@@ -463,13 +511,13 @@ func (s *Store) SaveChannel(ctx context.Context, ch Channel, create bool) error 
 	}
 	if create {
 		_, err := s.db.ExecContext(ctx,
-			`INSERT INTO channels(id, name, kind, enabled, priority, pay_types, config, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			ch.ID, ch.Name, ch.Kind, boolToInt(ch.Enabled), ch.Priority, ch.PayTypes, cfgRaw, ch.CreatedAt, ch.UpdatedAt)
+			`INSERT INTO channels(id, name, code, kind, enabled, priority, pay_types, config, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			ch.ID, ch.Name, ch.Code, ch.Kind, boolToInt(ch.Enabled), ch.Priority, ch.PayTypes, cfgRaw, ch.CreatedAt, ch.UpdatedAt)
 		return err
 	}
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE channels SET name=?, enabled=?, priority=?, pay_types=?, config=?, updated_at=? WHERE id=?`,
-		ch.Name, boolToInt(ch.Enabled), ch.Priority, ch.PayTypes, cfgRaw, ch.UpdatedAt, ch.ID)
+		`UPDATE channels SET name=?, code=?, enabled=?, priority=?, pay_types=?, config=?, updated_at=? WHERE id=?`,
+		ch.Name, ch.Code, boolToInt(ch.Enabled), ch.Priority, ch.PayTypes, cfgRaw, ch.UpdatedAt, ch.ID)
 	if err != nil {
 		return err
 	}
@@ -509,12 +557,12 @@ func (s *Store) CountOrdersByChannel(ctx context.Context, id string) (int, error
 
 // ---------- 商品名映射 ----------
 
-const ruleColumns = `id, label, source, match_type, target, scope, priority, enabled, created_at, updated_at`
+const ruleColumns = `id, merchant_pid, label, source, match_type, target, scope, priority, enabled, created_at, updated_at`
 
 func scanRule(sc interface{ Scan(...any) error }) (*NameRule, error) {
 	var r NameRule
 	var enabled int
-	if err := sc.Scan(&r.ID, &r.Label, &r.Source, &r.MatchType, &r.Target, &r.Scope, &r.Priority, &enabled, &r.CreatedAt, &r.UpdatedAt); err != nil {
+	if err := sc.Scan(&r.ID, &r.MerchantPID, &r.Label, &r.Source, &r.MatchType, &r.Target, &r.Scope, &r.Priority, &enabled, &r.CreatedAt, &r.UpdatedAt); err != nil {
 		return nil, err
 	}
 	r.Enabled = enabled != 0
@@ -548,8 +596,8 @@ func (s *Store) GetNameRule(ctx context.Context, id int64) (*NameRule, error) {
 
 func (s *Store) CreateNameRule(ctx context.Context, r *NameRule) error {
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO name_rules(label, source, match_type, target, scope, priority, enabled, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.Label, r.Source, r.MatchType, r.Target, r.Scope, r.Priority, boolToInt(r.Enabled), r.CreatedAt, r.UpdatedAt)
+		`INSERT INTO name_rules(merchant_pid, label, source, match_type, target, scope, priority, enabled, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.MerchantPID, r.Label, r.Source, r.MatchType, r.Target, r.Scope, r.Priority, boolToInt(r.Enabled), r.CreatedAt, r.UpdatedAt)
 	if err != nil {
 		return err
 	}
@@ -563,8 +611,8 @@ func (s *Store) CreateNameRule(ctx context.Context, r *NameRule) error {
 
 func (s *Store) UpdateNameRule(ctx context.Context, r *NameRule) error {
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE name_rules SET label=?, source=?, match_type=?, target=?, scope=?, priority=?, enabled=?, updated_at=? WHERE id=?`,
-		r.Label, r.Source, r.MatchType, r.Target, r.Scope, r.Priority, boolToInt(r.Enabled), r.UpdatedAt, r.ID)
+		`UPDATE name_rules SET merchant_pid=?, label=?, source=?, match_type=?, target=?, scope=?, priority=?, enabled=?, updated_at=? WHERE id=?`,
+		r.MerchantPID, r.Label, r.Source, r.MatchType, r.Target, r.Scope, r.Priority, boolToInt(r.Enabled), r.UpdatedAt, r.ID)
 	if err != nil {
 		return err
 	}

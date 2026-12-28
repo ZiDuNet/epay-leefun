@@ -88,10 +88,21 @@ func (ad *Admin) createSession(w http.ResponseWriter, r *http.Request, username 
 		Path:     ad.app.cfg.CookiePath(),
 		HttpOnly: true,
 		Secure:   requestIsHTTPS(r, ad.app.cfg),
-		SameSite: http.SameSiteLaxMode,
+		SameSite: ad.adminCookieSameSite(r),
 		MaxAge:   int(adminSessionTTL / time.Second),
 	})
 	return s, nil
+}
+
+// adminCookieSameSite：配置了后台 iframe 白名单且当前为 HTTPS 时改用 SameSite=None，允许跨站 iframe 保持登录态。
+func (ad *Admin) adminCookieSameSite(r *http.Request) http.SameSite {
+	if !requestIsHTTPS(r, ad.app.cfg) {
+		return http.SameSiteLaxMode
+	}
+	if st, err := ad.app.store.GetSettings(r.Context()); err == nil && strings.TrimSpace(st.AdminFrameAncestors) != "" {
+		return http.SameSiteNoneMode
+	}
+	return http.SameSiteLaxMode
 }
 
 func requestIsHTTPS(r *http.Request, cfg *Config) bool {
@@ -116,7 +127,7 @@ func (ad *Admin) clearSession(w http.ResponseWriter, r *http.Request) {
 		Path:     ad.app.cfg.CookiePath(),
 		HttpOnly: true,
 		Secure:   requestIsHTTPS(r, ad.app.cfg),
-		SameSite: http.SameSiteLaxMode,
+		SameSite: ad.adminCookieSameSite(r),
 		MaxAge:   -1,
 	})
 }
@@ -613,6 +624,7 @@ type channelFormState struct {
 	Action   string
 	Title    string
 	Name     string
+	Code     string
 	Enabled  bool
 	Priority int
 	PayTypes string
@@ -643,7 +655,7 @@ type channelFormState struct {
 func (s channelFormState) toData(base BaseView) map[string]any {
 	return map[string]any{
 		"Base": base, "IsEdit": s.IsEdit, "ID": s.ID, "Kind": s.Kind, "KindLabel": KindText(s.Kind),
-		"Action": s.Action, "Title": s.Title, "Name": s.Name, "Enabled": s.Enabled, "Priority": s.Priority,
+		"Action": s.Action, "Title": s.Title, "Name": s.Name, "Code": s.Code, "Enabled": s.Enabled, "Priority": s.Priority,
 		"PayTypes": s.PayTypes, "AppID": s.AppID, "MchID": s.MchID, "SerialNo": s.SerialNo,
 		"PlatformSerial": s.PlatformSerial, "WechatAPIBase": s.WechatAPIBase, "AlipayGateway": s.AlipayGateway,
 		"AlipayMode": s.AlipayMode, "GatewayURL": s.GatewayURL, "UpstreamPID": s.UpstreamPID,
@@ -666,7 +678,7 @@ func channelStateFromChannel(ch *Channel) channelFormState {
 	}
 	return channelFormState{
 		IsEdit: true, ID: ch.ID, Kind: ch.Kind, Action: "/admin/channels/" + ch.ID, Title: "编辑渠道",
-		Name: ch.Name, Enabled: ch.Enabled, Priority: ch.Priority, PayTypes: ch.PayTypes,
+		Name: ch.Name, Code: ch.Code, Enabled: ch.Enabled, Priority: ch.Priority, PayTypes: ch.PayTypes,
 		AppID: cfg.AppID, MchID: cfg.MchID, SerialNo: cfg.SerialNo, PlatformSerial: cfg.PlatformSerial,
 		WechatAPIBase: cfg.WechatAPIBase, AlipayGateway: gateway, AlipayMode: mode,
 		GatewayURL: cfg.GatewayURL, UpstreamPID: cfg.PID,
@@ -761,6 +773,7 @@ func (ad *Admin) handleChannelSave(create bool) http.HandlerFunc {
 			st = channelStateFromChannel(existing)
 		}
 		st.Name = strings.TrimSpace(r.PostFormValue("name"))
+		st.Code = strings.ToLower(strings.TrimSpace(r.PostFormValue("code")))
 		st.Enabled = parseCheckbox(r.PostForm, "enabled")
 		st.Priority = 100
 		if raw := strings.TrimSpace(r.PostFormValue("priority")); raw != "" {
@@ -797,6 +810,25 @@ func (ad *Admin) handleChannelSave(create bool) http.HandlerFunc {
 		if len([]rune(st.Name)) > 60 {
 			formError("渠道名称不能超过 60 个字符")
 			return
+		}
+		if kind != KindEpay {
+			st.Code = ""
+		}
+		if st.Code != "" {
+			if !channelCodePattern.MatchString(st.Code) {
+				formError("渠道编码只能由 1–32 位小写字母、数字或下划线组成，且以字母或数字开头")
+				return
+			}
+			allChannels, _ := ad.app.store.ListChannels(ctx)
+			for _, other := range allChannels {
+				if existing != nil && other.ID == existing.ID {
+					continue
+				}
+				if strings.EqualFold(other.Code, st.Code) {
+					formError("渠道编码已被其他渠道使用: " + st.Code)
+					return
+				}
+			}
 		}
 		if st.Priority < 0 || st.Priority > 9999 {
 			formError("优先级只能是 0–9999 的整数（数字越小越优先）")
@@ -866,7 +898,7 @@ func (ad *Admin) handleChannelSave(create bool) http.HandlerFunc {
 		}
 		now := time.Now().Unix()
 		ch := Channel{
-			Name: st.Name, Kind: kind, Enabled: st.Enabled, Priority: st.Priority,
+			Name: st.Name, Code: st.Code, Kind: kind, Enabled: st.Enabled, Priority: st.Priority,
 			PayTypes: st.PayTypes, Config: cfg, CreatedAt: now, UpdatedAt: now,
 		}
 		if existing != nil {
@@ -946,19 +978,24 @@ func (ad *Admin) handleMerchants(w http.ResponseWriter, r *http.Request) {
 }
 
 type merchantFormState struct {
-	IsEdit       bool
-	PID          string
-	Name         string
-	Secret       string
-	AllowedTypes string
-	Enabled      bool
-	Action       string
-	Title        string
+	IsEdit         bool
+	PID            string
+	Name           string
+	Secret         string
+	SignType       string
+	RSAPublicKey   string
+	RSAPrivateKey  string
+	AllowedDomains string
+	AllowedTypes   string
+	Enabled        bool
+	Action         string
+	Title          string
 }
 
 func (s merchantFormState) toData(base BaseView) map[string]any {
 	return map[string]any{
 		"Base": base, "IsEdit": s.IsEdit, "PID": s.PID, "Name": s.Name, "Secret": s.Secret,
+		"SignType": s.SignType, "RSAPublicKey": s.RSAPublicKey, "RSAPrivateKey": s.RSAPrivateKey, "AllowedDomains": s.AllowedDomains,
 		"AllowedTypes": s.AllowedTypes, "Enabled": s.Enabled, "Action": s.Action, "Title": s.Title,
 	}
 }
@@ -966,11 +1003,15 @@ func (s merchantFormState) toData(base BaseView) map[string]any {
 func (ad *Admin) renderMerchantForm(w http.ResponseWriter, r *http.Request, status int, st merchantFormState, errMsg string) {
 	base := ad.baseView(r, st.Title, "merchants")
 	base.Error = errMsg
-	ad.app.tpl.RenderPage(w, status, "merchant_form", st.toData(base))
+	data := st.toData(base)
+	if pub, err := ad.app.platformRSAPublicKeyPEM(r.Context()); err == nil {
+		data["PlatformRSAPublicKey"] = pub
+	}
+	ad.app.tpl.RenderPage(w, status, "merchant_form", data)
 }
 
 func (ad *Admin) handleMerchantNew(w http.ResponseWriter, r *http.Request) {
-	st := merchantFormState{IsEdit: false, AllowedTypes: "*", Enabled: true, Action: "/admin/merchants", Title: "新增商户"}
+	st := merchantFormState{IsEdit: false, SignType: "md5", AllowedTypes: "*", Enabled: true, Action: "/admin/merchants", Title: "新增商户"}
 	ad.renderMerchantForm(w, r, http.StatusOK, st, "")
 }
 
@@ -981,13 +1022,15 @@ func (ad *Admin) handleMerchantEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st := merchantFormState{
-		IsEdit: true, PID: m.PID, Name: m.Name, Secret: m.Secret, AllowedTypes: m.AllowedTypes,
+		IsEdit: true, PID: m.PID, Name: m.Name, Secret: m.Secret, SignType: m.EffectiveSignType(),
+		RSAPublicKey: m.RSAPublicKey, RSAPrivateKey: m.RSAPrivateKey, AllowedDomains: m.AllowedDomains, AllowedTypes: m.AllowedTypes,
 		Enabled: m.Enabled, Action: "/admin/merchants/" + m.PID, Title: "编辑商户",
 	}
 	ad.renderMerchantForm(w, r, http.StatusOK, st, "")
 }
 
 var pidPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
+var channelCodePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_]{0,31}$`)
 
 func randomNumericPID(ctx context.Context, store *Store) string {
 	for i := 0; i < 50; i++ {
@@ -1030,8 +1073,23 @@ func (ad *Admin) handleMerchantSave(create bool) http.HandlerFunc {
 		}
 		st := merchantFormState{
 			IsEdit: !create, Name: strings.TrimSpace(r.PostFormValue("name")),
-			Secret: strings.TrimSpace(r.PostFormValue("secret")), AllowedTypes: strings.TrimSpace(r.PostFormValue("allowed_types")),
-			Enabled: parseCheckbox(r.PostForm, "enabled"),
+			Secret:         strings.TrimSpace(r.PostFormValue("secret")),
+			SignType:       strings.ToLower(strings.TrimSpace(r.PostFormValue("sign_type"))),
+			RSAPublicKey:   strings.TrimSpace(r.PostFormValue("rsa_public_key")),
+			RSAPrivateKey:  strings.TrimSpace(r.PostFormValue("rsa_private_key")),
+			AllowedDomains: strings.TrimSpace(r.PostFormValue("allowed_domains")),
+			AllowedTypes:   strings.TrimSpace(r.PostFormValue("allowed_types")),
+			Enabled:        parseCheckbox(r.PostForm, "enabled"),
+		}
+		if st.SignType == "" {
+			if existing != nil {
+				st.SignType = existing.EffectiveSignType()
+			} else {
+				st.SignType = "md5"
+			}
+		}
+		if st.SignType != "md5" && st.SignType != "rsa" {
+			st.SignType = "md5"
 		}
 		if create {
 			st.PID = strings.TrimSpace(r.PostFormValue("pid"))
@@ -1041,6 +1099,12 @@ func (ad *Admin) handleMerchantSave(create bool) http.HandlerFunc {
 			st.Action, st.Title = "/admin/merchants/"+existing.PID, "编辑商户"
 			if st.Secret == "" {
 				st.Secret = existing.Secret
+			}
+			if st.RSAPublicKey == "" {
+				st.RSAPublicKey = existing.RSAPublicKey
+			}
+			if st.RSAPrivateKey == "" {
+				st.RSAPrivateKey = existing.RSAPrivateKey
 			}
 		}
 		formError := func(msg string) {
@@ -1074,6 +1138,60 @@ func (ad *Admin) handleMerchantSave(create bool) http.HandlerFunc {
 				st.Secret = RandomHex(16)
 			}
 		}
+		if st.SignType == "rsa" {
+			switch {
+			case st.RSAPrivateKey != "":
+				if existing != nil && existing.RSAPrivateKey != "" && st.RSAPrivateKey == existing.RSAPrivateKey &&
+					st.RSAPublicKey != "" && st.RSAPublicKey != existing.RSAPublicKey {
+					// 私钥未变、只改了公钥：若与旧私钥不匹配，则视为替换为外部密钥对，清空旧私钥。
+					if _, err := ParseRSAPublicKey(st.RSAPublicKey); err != nil {
+						formError("商户 RSA 公钥无效: " + err.Error())
+						return
+					}
+					if !rsaKeyPairMatches(existing.RSAPrivateKey, st.RSAPublicKey) {
+						st.RSAPrivateKey = ""
+					}
+				} else {
+					pub, err := platformRSAPublicKeyPEM(st.RSAPrivateKey)
+					if err != nil {
+						formError("商户 RSA 私钥无效: " + err.Error())
+						return
+					}
+					if st.RSAPublicKey != "" && st.RSAPublicKey != pub && (existing == nil || st.RSAPrivateKey != existing.RSAPrivateKey) {
+						if _, err := ParseRSAPublicKey(st.RSAPublicKey); err == nil && !rsaKeyPairMatches(st.RSAPrivateKey, st.RSAPublicKey) {
+							formError("商户 RSA 公钥与私钥不匹配")
+							return
+						}
+					}
+					st.RSAPublicKey = pub
+				}
+			case st.RSAPublicKey != "":
+				if _, err := ParseRSAPublicKey(st.RSAPublicKey); err != nil {
+					formError("商户 RSA 公钥无效: " + err.Error())
+					return
+				}
+				if existing != nil && existing.RSAPrivateKey != "" && !rsaKeyPairMatches(existing.RSAPrivateKey, st.RSAPublicKey) &&
+					st.RSAPublicKey != existing.RSAPublicKey {
+					formError("商户 RSA 公钥与已保存私钥不匹配；如需更换密钥请同时粘贴新的私钥")
+					return
+				}
+			default:
+				if existing != nil && existing.RSAPublicKey != "" {
+					st.RSAPublicKey = existing.RSAPublicKey
+					st.RSAPrivateKey = existing.RSAPrivateKey
+				} else {
+					priv, pub, err := generateRSAKeyPairPEM()
+					if err != nil {
+						formError("生成商户 RSA 密钥对失败: " + err.Error())
+						return
+					}
+					st.RSAPrivateKey, st.RSAPublicKey = priv, pub
+				}
+			}
+		}
+		if st.Secret == "" {
+			st.Secret = RandomHex(16)
+		}
 		if err := validateMerchantSecret(st.Secret); err != nil {
 			formError(err.Error())
 			return
@@ -1088,10 +1206,17 @@ func (ad *Admin) handleMerchantSave(create bool) http.HandlerFunc {
 			return
 		}
 		st.AllowedTypes = normalized
+		normalizedDomains, err := NormalizeAllowedDomains(st.AllowedDomains)
+		if err != nil {
+			formError("准入域名无效: " + err.Error())
+			return
+		}
+		st.AllowedDomains = normalizedDomains
 		now := time.Now().Unix()
 		m := Merchant{
-			PID: st.PID, Name: st.Name, Secret: st.Secret, Enabled: st.Enabled,
-			AllowedTypes: normalized, CreatedAt: now, UpdatedAt: now,
+			PID: st.PID, Name: st.Name, Secret: st.Secret, SignType: st.SignType,
+			RSAPublicKey: st.RSAPublicKey, RSAPrivateKey: st.RSAPrivateKey, AllowedDomains: normalizedDomains,
+			Enabled: st.Enabled, AllowedTypes: normalized, CreatedAt: now, UpdatedAt: now,
 		}
 		if existing != nil {
 			m.CreatedAt = existing.CreatedAt
@@ -1180,8 +1305,9 @@ func scopeLabel(scope string, opts []scopeOption) string {
 }
 
 type ruleRow struct {
-	Rule       NameRule
-	ScopeLabel string
+	Rule          NameRule
+	ScopeLabel    string
+	MerchantLabel string
 }
 
 func (ad *Admin) handleRules(w http.ResponseWriter, r *http.Request) {
@@ -1192,13 +1318,26 @@ func (ad *Admin) handleRules(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	channels, _ := ad.app.store.ListChannels(ctx)
+	merchants, _ := ad.app.store.ListMerchants(ctx)
+	merchantNames := map[string]string{}
+	for _, m := range merchants {
+		merchantNames[m.PID] = m.Name
+	}
 	opts := scopeOptions(channels)
 	rows := make([]ruleRow, 0, len(rules))
 	for _, rule := range rules {
-		rows = append(rows, ruleRow{Rule: rule, ScopeLabel: scopeLabel(rule.Scope, opts)})
+		label := merchantNames[rule.MerchantPID]
+		if label == "" {
+			label = "未绑定商户"
+		}
+		rows = append(rows, ruleRow{Rule: rule, ScopeLabel: scopeLabel(rule.Scope, opts), MerchantLabel: label})
 	}
 	testName := strings.TrimSpace(r.URL.Query().Get("test_name"))
 	testScope := strings.TrimSpace(r.URL.Query().Get("test_scope"))
+	testPID := strings.TrimSpace(r.URL.Query().Get("test_pid"))
+	if testPID == "" && len(merchants) > 0 {
+		testPID = merchants[0].PID
+	}
 	if testScope == "" {
 		testScope = "all"
 	}
@@ -1220,7 +1359,7 @@ func (ad *Admin) handleRules(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		res := ResolveProductName(rules, testName, kind, channelID, "E20260101000000TEST", "1.00", "商品订单")
+		res := ResolveProductName(rules, testPID, testName, kind, channelID, "E20260101000000TEST", "1.00", "商品订单")
 		matched := ""
 		matchedID := int64(0)
 		if res.Rule != nil {
@@ -1233,27 +1372,29 @@ func (ad *Admin) handleRules(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	ad.render(w, r, http.StatusOK, "rules", "商品名映射", "rules", map[string]any{
-		"Rules": rows, "ScopeOptions": opts, "TestName": testName, "TestScope": testScope, "TestResult": testResult,
+		"Rules": rows, "ScopeOptions": opts, "Merchants": merchants,
+		"TestName": testName, "TestScope": testScope, "TestPID": testPID, "TestResult": testResult,
 	})
 }
 
 type ruleFormState struct {
-	IsEdit    bool
-	ID        int64
-	Label     string
-	Source    string
-	MatchType string
-	Target    string
-	Scope     string
-	Priority  int
-	Enabled   bool
-	Action    string
-	Title     string
+	IsEdit      bool
+	ID          int64
+	MerchantPID string
+	Label       string
+	Source      string
+	MatchType   string
+	Target      string
+	Scope       string
+	Priority    int
+	Enabled     bool
+	Action      string
+	Title       string
 }
 
-func (s ruleFormState) toData(base BaseView, opts []scopeOption) map[string]any {
+func (s ruleFormState) toData(base BaseView, opts []scopeOption, merchants []Merchant) map[string]any {
 	return map[string]any{
-		"Base": base, "IsEdit": s.IsEdit, "ID": s.ID, "Label": s.Label, "Source": s.Source,
+		"Base": base, "IsEdit": s.IsEdit, "ID": s.ID, "MerchantPID": s.MerchantPID, "Merchants": merchants, "Label": s.Label, "Source": s.Source,
 		"MatchType": s.MatchType, "Target": s.Target, "Scope": s.Scope, "Priority": s.Priority,
 		"Enabled": s.Enabled, "Action": s.Action, "Title": s.Title, "ScopeOptions": opts,
 	}
@@ -1261,10 +1402,14 @@ func (s ruleFormState) toData(base BaseView, opts []scopeOption) map[string]any 
 
 func (ad *Admin) renderRuleForm(w http.ResponseWriter, r *http.Request, status int, st ruleFormState, errMsg string) {
 	channels, _ := ad.app.store.ListChannels(r.Context())
+	merchants, _ := ad.app.store.ListMerchants(r.Context())
+	if st.MerchantPID == "" && len(merchants) > 0 {
+		st.MerchantPID = merchants[0].PID
+	}
 	opts := scopeOptions(channels)
 	base := ad.baseView(r, st.Title, "rules")
 	base.Error = errMsg
-	ad.app.tpl.RenderPage(w, status, "rule_form", st.toData(base, opts))
+	ad.app.tpl.RenderPage(w, status, "rule_form", st.toData(base, opts, merchants))
 }
 
 func (ad *Admin) handleRuleNew(w http.ResponseWriter, r *http.Request) {
@@ -1288,7 +1433,7 @@ func (ad *Admin) handleRuleEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	st := ruleFormState{
 		IsEdit: true, ID: rule.ID, Label: rule.Label, Source: rule.Source, MatchType: rule.MatchType,
-		Target: rule.Target, Scope: rule.Scope, Priority: rule.Priority, Enabled: rule.Enabled,
+		MerchantPID: rule.MerchantPID, Target: rule.Target, Scope: rule.Scope, Priority: rule.Priority, Enabled: rule.Enabled,
 		Action: "/admin/rules/" + strconv.FormatInt(rule.ID, 10), Title: "编辑商品名映射",
 	}
 	ad.renderRuleForm(w, r, http.StatusOK, st, "")
@@ -1316,7 +1461,8 @@ func (ad *Admin) handleRuleSave(create bool) http.HandlerFunc {
 		}
 		st := ruleFormState{
 			IsEdit: existing != nil, Label: strings.TrimSpace(r.PostFormValue("label")),
-			Source: strings.TrimSpace(r.PostFormValue("source")), MatchType: strings.TrimSpace(r.PostFormValue("match_type")),
+			MerchantPID: strings.TrimSpace(r.PostFormValue("merchant_pid")),
+			Source:      strings.TrimSpace(r.PostFormValue("source")), MatchType: strings.TrimSpace(r.PostFormValue("match_type")),
 			Target: strings.TrimSpace(r.PostFormValue("target")), Scope: strings.TrimSpace(r.PostFormValue("scope")),
 			Priority: 100, Enabled: parseCheckbox(r.PostForm, "enabled"),
 		}
@@ -1339,6 +1485,14 @@ func (ad *Admin) handleRuleSave(create bool) http.HandlerFunc {
 		}
 		formError := func(msg string) {
 			ad.renderRuleForm(w, r, http.StatusBadRequest, st, msg)
+		}
+		if st.MerchantPID == "" {
+			formError("请选择所属商户")
+			return
+		}
+		if _, err := ad.app.store.GetMerchant(ctx, st.MerchantPID); err != nil {
+			formError("所属商户不存在")
+			return
 		}
 		if st.MatchType != "contains" && st.MatchType != "exact" && st.MatchType != "regex" {
 			formError("匹配方式无效")
@@ -1387,7 +1541,7 @@ func (ad *Admin) handleRuleSave(create bool) http.HandlerFunc {
 		}
 		now := time.Now().Unix()
 		rule := NameRule{
-			Label: st.Label, Source: st.Source, MatchType: st.MatchType, Target: st.Target,
+			MerchantPID: st.MerchantPID, Label: st.Label, Source: st.Source, MatchType: st.MatchType, Target: st.Target,
 			Scope: st.Scope, Priority: st.Priority, Enabled: st.Enabled, CreatedAt: now, UpdatedAt: now,
 		}
 		if existing != nil {
@@ -1461,9 +1615,17 @@ func (ad *Admin) settingsData(r *http.Request, st Settings) map[string]any {
 			}
 		}
 	}
+	platformPub := ""
+	if strings.TrimSpace(st.PlatformRSAPrivateKey) != "" {
+		if pub, err := platformRSAPublicKeyPEM(st.PlatformRSAPrivateKey); err == nil {
+			platformPub = pub
+		}
+	}
 	return map[string]any{
 		"Base": base, "Settings": st, "BaseNow": baseNow, "EffectiveBase": effectiveBase,
-		"BaseURLWarning": warning,
+		"BaseURLWarning":       warning,
+		"PlatformRSAPublicKey": platformPub,
+		"FrameAncestorsHeader": frameAncestorsCSP(st.AdminFrameAncestors),
 		"Runtime": map[string]any{
 			"ListenAddr": ad.app.cfg.ListenAddr, "DataDir": ad.app.cfg.DataDir,
 			"PathPrefix": ad.app.cfg.PathPrefix, "Version": Version,
@@ -1498,6 +1660,29 @@ func (ad *Admin) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	st.BaseURL = strings.TrimRight(strings.TrimSpace(r.PostFormValue("base_url")), "/")
 	st.AutoClose = parseCheckbox(r.PostForm, "auto_close")
 	st.DefaultOrderName = strings.TrimSpace(r.PostFormValue("default_order_name"))
+	frameAncestors, frameErr := NormalizeFrameAncestors(r.PostFormValue("frame_ancestors"))
+	if frameErr != nil {
+		data := ad.settingsData(r, st)
+		if base, ok := data["Base"].(BaseView); ok {
+			base.Error = frameErr.Error()
+			data["Base"] = base
+		}
+		ad.app.tpl.RenderPage(w, http.StatusBadRequest, "settings", data)
+		return
+	}
+	st.AdminFrameAncestors = frameAncestors
+	newRSAKey := strings.TrimSpace(r.PostFormValue("platform_rsa_private_key"))
+	if newRSAKey != "" {
+		if _, err := ParseRSAPrivateKey(newRSAKey); err != nil {
+			data := ad.settingsData(r, st)
+			if base, ok := data["Base"].(BaseView); ok {
+				base.Error = "平台 RSA 私钥无效: " + err.Error()
+				data["Base"] = base
+			}
+			ad.app.tpl.RenderPage(w, http.StatusBadRequest, "settings", data)
+			return
+		}
+	}
 	ttlRaw := strings.TrimSpace(r.PostFormValue("order_ttl_minutes"))
 	minRaw := strings.TrimSpace(r.PostFormValue("min_amount"))
 
@@ -1551,6 +1736,12 @@ func (ad *Admin) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	if err := ad.app.store.SaveSettings(ctx, st); err != nil {
 		saveError("保存设置失败: " + err.Error())
 		return
+	}
+	if newRSAKey != "" {
+		if err := ad.app.store.SetSetting(ctx, platformRSAPrivateKeySetting, newRSAKey); err != nil {
+			saveError("保存平台 RSA 私钥失败: " + err.Error())
+			return
+		}
 	}
 	log.Printf("[admin] 更新系统设置 by=%s", sessionFrom(r).Username)
 	ad.redirectMsg(w, r, "/admin/settings", "系统设置已保存", "")

@@ -7,7 +7,7 @@
   <form method="post" action="{{path .Action}}" class="form-layout" autocomplete="off">
     <input type="hidden" name="csrf" value="{{.Base.CSRF}}">
     <section class="card form-card">
-      <div class="card-head"><div><h2>商户信息</h2><p>商户密钥用于易支付请求验签、查单与异步通知签名</p></div></div>
+      <div class="card-head"><div><h2>商户信息</h2><p>支持 MD5 与 RSA 两种易支付签名方式，按业务系统接入配置选择</p></div></div>
       <div class="form-grid">
         <div class="field">
           <label for="pid">商户号 PID {{if .IsEdit}}<span class="req">*</span>{{else}}<span class="muted">（留空自动生成）</span>{{end}}</label>
@@ -19,12 +19,44 @@
           <input id="name" name="name" type="text" value="{{.Name}}" maxlength="60" placeholder="例如：New API 主站" required>
         </div>
         <div class="field span-2">
-          <label for="secret">商户密钥 <span class="req">*</span></label>
+          <label for="sign_type">签名方式</label>
+          <select id="sign_type" name="sign_type">
+            <option value="md5" {{if ne .SignType "rsa"}}selected{{end}}>MD5（兼容旧版易支付协议）</option>
+            <option value="rsa" {{if eq .SignType "rsa"}}selected{{end}}>RSA（SHA256WithRSA，兼容 New API / go-epay RSA 模式）</option>
+          </select>
+          <div class="hint">MD5 模式使用下方商户密钥；RSA 模式用商户私钥签名请求、网关用本页「商户 RSA 公钥」验签，网关用「平台 RSA 私钥」签名回调/同步返回/查询响应。</div>
+        </div>
+        <div class="field span-2">
+          <label for="secret">商户密钥（MD5 模式）</label>
           <div class="input-with-btn">
             <input id="secret" name="secret" type="text" class="mono" value="{{.Secret}}" maxlength="128" placeholder="{{if .IsEdit}}留空则保持原密钥{{else}}留空自动生成 32 位随机密钥{{end}}" spellcheck="false">
             <button class="btn btn-ghost" type="button" id="gen-secret">随机生成</button>
+            <button class="btn btn-ghost" type="button" data-copy-target="#secret">复制</button>
           </div>
-          <div class="hint">长度 8–128 位，不能包含空白字符。请像密码一样妥善保管，并配置到业务系统的易支付设置中。</div>
+          <div class="hint">长度 8–128 位，不能包含空白字符。MD5 模式必需；RSA 模式不使用，可保留用于切换回 MD5。</div>
+        </div>
+        <div class="field span-2">
+          <label for="rsa_public_key">商户 RSA 公钥（RSA 模式）</label>
+          <div class="input-with-btn">
+          <textarea id="rsa_public_key" name="rsa_public_key" rows="4" spellcheck="false" placeholder="粘贴业务系统使用的商户 RSA 私钥对应的公钥 PEM（PKIX / PKCS#1）">{{.RSAPublicKey}}</textarea>
+          <button class="btn btn-ghost" type="button" data-copy-target="#rsa_public_key">复制公钥</button>
+          </div>
+          <div class="hint">对应 New API 易支付设置中的「商户私钥」所生成的公钥；可随时查看/复制。RSA 商户若公私钥都留空，保存时会自动生成一对并展示。</div>
+        </div>
+        <div class="field span-2">
+          <label for="rsa_private_key">商户 RSA 私钥（填到业务系统的「商户私钥」）</label>
+          <textarea id="rsa_private_key" name="rsa_private_key" rows="4" class="mono" spellcheck="false" placeholder="留空则保持已保存的私钥；如需更换请粘贴 PKCS#8 / PKCS#1 私钥 PEM">{{.RSAPrivateKey}}</textarea>
+          <div class="hint">该私钥仅供商户自己给请求签名（如填入 New API 的「商户私钥」），网关只用公钥验签。请妥善保管；可随时查看/复制。<button class="btn btn-sm btn-ghost" type="button" data-copy-target="#rsa_private_key">复制私钥</button></div>
+        </div>
+        <div class="field span-2">
+          <label>平台 RSA 公钥（填到业务系统的「平台公钥」）</label>
+          <textarea id="merchant_platform_rsa_public_key" readonly rows="4" class="mono" spellcheck="false">{{.PlatformRSAPublicKey}}</textarea>
+          <div class="hint">RSA 模式业务系统用该公钥验证网关的异步通知、同步返回与订单查询响应。<button class="btn btn-sm btn-ghost" type="button" data-copy-target="#merchant_platform_rsa_public_key">复制公钥</button></div>
+        </div>
+        <div class="field span-2">
+          <label for="allowed_domains">准入域名（可选，支持泛域名）</label>
+          <textarea id="allowed_domains" name="allowed_domains" rows="3" spellcheck="false" placeholder="每行一个域名，例如：&#10;example.com&#10;*.leefun.top">{{.AllowedDomains}}</textarea>
+          <div class="hint">配置后，下单请求的 Origin / Referer、notify_url 与 return_url 必须命中这些域名；每行一个，支持 <code>*.example.com</code>（匹配子域，不含 example.com 本身）。留空不限制。</div>
         </div>
         <div class="field span-2">
           <label for="allowed_types">允许的支付方式</label>
@@ -40,7 +72,7 @@
       </div>
       {{if .IsEdit}}
       <div class="notice">
-        接入地址：<code>{{path "/mapi.php"}}</code> / <code>{{path "/submit.php"}}</code> / <code>{{path "/api.php"}}</code>。完整参数与签名说明见项目 README。
+        接入地址：<code>{{path "/submit.php"}}</code> / <code>{{path "/api/pay/submit"}}</code>（RSA 提交）/ <code>{{path "/mapi.php"}}</code> / <code>{{path "/api.php"}}</code>。完整参数与签名说明见项目 README。
       </div>
       {{end}}
     </section>

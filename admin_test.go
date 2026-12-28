@@ -107,7 +107,7 @@ func TestAdminAuthCSRFAndConfigForms(t *testing.T) {
 	// 带 CSRF 创建映射规则
 	resp, err = client.PostForm(gw.URL+"/epay/admin/rules", url.Values{
 		"csrf": {csrf}, "label": {"后台映射"}, "source": {"TUC1"}, "match_type": {"contains"},
-		"target": {"AI 服务费 ¥{money}"}, "scope": {"all"}, "priority": {"10"}, "enabled": {"1"},
+		"target": {"AI 服务费 ¥{money}"}, "merchant_pid": {testMerchantPID}, "scope": {"all"}, "priority": {"10"}, "enabled": {"1"},
 	})
 	if err != nil {
 		t.Fatalf("create rule: %v", err)

@@ -171,20 +171,29 @@ func TestChannelSupportsType(t *testing.T) {
 	if !any.SupportsType("custom_pay") {
 		t.Fatal("wildcard upstream should support custom types")
 	}
+	aliased := Channel{Kind: KindEpay, Code: "yiyun", PayTypes: "wxpay,alipay"}
+	if !aliased.SupportsType("yiyun-alipay") || !aliased.SupportsType("yiyun-wxpay") ||
+		aliased.SupportsType("yiyun-qqpay") || !aliased.SupportsType("alipay") {
+		t.Fatal("upstream alias matching failed")
+	}
+	if aliased.UpstreamPayType("yiyun-alipay") != "alipay" || aliased.UpstreamPayType("wxpay") != "wxpay" {
+		t.Fatal("upstream alias should map back to raw type")
+	}
 }
 
 func TestResolveProductNameRules(t *testing.T) {
 	rules := []NameRule{
-		{ID: 1, Label: "停用规则", Source: "*", MatchType: "contains", Target: "不该命中", Scope: "all", Priority: 1, Enabled: false},
-		{ID: 2, Label: "通用 TUC", Source: "tuc", MatchType: "contains", Target: "AI 服务费 ¥{money}", Scope: "all", Priority: 20, Enabled: true},
-		{ID: 3, Label: "微信兜底", Source: "*", MatchType: "contains", Target: "微信-{name}", Scope: KindWechat, Priority: 15, Enabled: true},
-		{ID: 4, Label: "指定渠道", Source: "TUC1", MatchType: "contains", Target: "渠道专属-{name}-{trade_no}", Scope: "channel:ch_a", Priority: 5, Enabled: true},
-		{ID: 5, Label: "精确", Source: "VIP", MatchType: "exact", Target: "VIP 会员", Scope: KindAlipay, Priority: 10, Enabled: true},
-		{ID: 6, Label: "正则", Source: `^PKG-\d+$`, MatchType: "regex", Target: "套餐 {name}", Scope: KindAlipay, Priority: 12, Enabled: true},
+		{ID: 1, MerchantPID: "1000", Label: "停用规则", Source: "*", MatchType: "contains", Target: "不该命中", Scope: "all", Priority: 1, Enabled: false},
+		{ID: 2, MerchantPID: "1000", Label: "通用 TUC", Source: "tuc", MatchType: "contains", Target: "AI 服务费 ¥{money}", Scope: "all", Priority: 20, Enabled: true},
+		{ID: 3, MerchantPID: "1000", Label: "微信兜底", Source: "*", MatchType: "contains", Target: "微信-{name}", Scope: KindWechat, Priority: 15, Enabled: true},
+		{ID: 4, MerchantPID: "1000", Label: "指定渠道", Source: "TUC1", MatchType: "contains", Target: "渠道专属-{name}-{trade_no}", Scope: "channel:ch_a", Priority: 5, Enabled: true},
+		{ID: 5, MerchantPID: "1000", Label: "精确", Source: "VIP", MatchType: "exact", Target: "VIP 会员", Scope: KindAlipay, Priority: 10, Enabled: true},
+		{ID: 6, MerchantPID: "1000", Label: "正则", Source: `^PKG-\d+$`, MatchType: "regex", Target: "套餐 {name}", Scope: KindAlipay, Priority: 12, Enabled: true},
+		{ID: 7, MerchantPID: "2000", Label: "其他商户", Source: "*", MatchType: "contains", Target: "不该跨商户", Scope: "all", Priority: 0, Enabled: true},
 	}
 	check := func(orig, kind, chID, trade, money, fallback, want string, wantRule int64) {
 		t.Helper()
-		res := ResolveProductName(rules, orig, kind, chID, trade, money, fallback)
+		res := ResolveProductName(rules, testMerchantPID, orig, kind, chID, trade, money, fallback)
 		if res.Name != want {
 			t.Fatalf("Resolve(%q,%s,%s) = %q, want %q", orig, kind, chID, res.Name, want)
 		}
@@ -208,6 +217,35 @@ func TestResolveProductNameRules(t *testing.T) {
 	check("package", KindAlipay, "x", "E1", "1.00", "默认", "package", 0)
 	check("PKG-123", KindAlipay, "x", "E1", "1.00", "默认", "套餐 PKG-123", 6)
 	check("PKG-123", KindWechat, "x", "E1", "1.00", "默认", "微信-PKG-123", 3)
+	check("TUC9", KindEpay, "ch_b", "E1", "1.00", "默认", "AI 服务费 ¥1.00", 2)
+	// 不同商户的同名规则互不影响。
+	resOther := ResolveProductName(rules, "2000", "TUC9", KindEpay, "ch_b", "E1", "1.00", "默认")
+	if resOther.Name != "不该跨商户" || resOther.Rule == nil || resOther.Rule.ID != 7 {
+		t.Fatalf("other merchant rule resolution mismatch: %+v", resOther)
+	}
+	resNoMerchant := ResolveProductName(rules, "", "TUC9", KindEpay, "ch_b", "E1", "1.00", "默认")
+	if resNoMerchant.Name != "TUC9" || resNoMerchant.Rule != nil {
+		t.Fatalf("empty merchant should not match any rule: %+v", resNoMerchant)
+	}
+}
+
+func TestResolveProductNameCaptures(t *testing.T) {
+	rules := []NameRule{
+		{ID: 1, MerchantPID: "1000", Source: "TUC", MatchType: "contains", Target: "AI服务-{rest}", Scope: "all", Priority: 10, Enabled: true},
+		{ID: 2, MerchantPID: "1000", Source: `^PKG-(\d+)-(.+)$`, MatchType: "regex", Target: "套餐{2}-{1}", Scope: "all", Priority: 5, Enabled: true},
+	}
+	cases := []struct{ orig, want string }{
+		{"TUC1", "AI服务-1"},
+		{"TUC27", "AI服务-27"},
+		{"tuc9", "AI服务-9"},
+		{"PKG-12-pro", "套餐pro-12"},
+	}
+	for _, tc := range cases {
+		res := ResolveProductName(rules, "1000", tc.orig, KindEpay, "ch", "E1", "1.00", "默认")
+		if res.Name != tc.want {
+			t.Fatalf("Resolve(%q) = %q, want %q", tc.orig, res.Name, tc.want)
+		}
+	}
 }
 
 func TestResolveProductNameTruncation(t *testing.T) {
@@ -215,8 +253,8 @@ func TestResolveProductNameTruncation(t *testing.T) {
 	for i := 0; i < 120; i++ {
 		long += "测"
 	}
-	rules := []NameRule{{ID: 1, Source: "*", MatchType: "contains", Target: "{name}", Scope: "all", Priority: 1, Enabled: true}}
-	res := ResolveProductName(rules, long, KindWechat, "ch", "E1", "1.00", "默认")
+	rules := []NameRule{{ID: 1, MerchantPID: "1000", Source: "*", MatchType: "contains", Target: "{name}", Scope: "all", Priority: 1, Enabled: true}}
+	res := ResolveProductName(rules, "1000", long, KindWechat, "ch", "E1", "1.00", "默认")
 	if len([]rune(res.Name)) != 80 {
 		t.Fatalf("resolved rune length = %d, want 80", len([]rune(res.Name)))
 	}

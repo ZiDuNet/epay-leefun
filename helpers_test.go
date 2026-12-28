@@ -138,6 +138,9 @@ func saveTestRule(t *testing.T, store *Store, rule NameRule) int64 {
 	if rule.MatchType == "" {
 		rule.MatchType = "contains"
 	}
+	if rule.MerchantPID == "" {
+		rule.MerchantPID = testMerchantPID
+	}
 	if rule.Scope == "" {
 		rule.Scope = "all"
 	}

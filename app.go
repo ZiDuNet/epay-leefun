@@ -42,13 +42,14 @@ func NewApp(cfg *Config, store *Store) (*App, error) {
 }
 
 type BootstrapResult struct {
-	AdminUsername      string
-	AdminGeneratedPass string
-	AdminSynced        bool
-	MerchantPID        string
-	MerchantSecret     string
-	MerchantGenerated  bool
-	MerchantWasSeeded  bool
+	AdminUsername           string
+	AdminGeneratedPass      string
+	AdminSynced             bool
+	MerchantPID             string
+	MerchantSecret          string
+	MerchantGenerated       bool
+	MerchantWasSeeded       bool
+	PlatformRSAKeyGenerated bool
 }
 
 // Bootstrap 首次启动种子数据；ADMIN_PASSWORD 存在时每次启动都以该值为准。
@@ -59,6 +60,11 @@ func (a *App) Bootstrap(ctx context.Context) (BootstrapResult, error) {
 			return res, err
 		}
 	}
+	generatedKey, err := a.ensurePlatformRSAKey(ctx)
+	if err != nil {
+		return res, fmt.Errorf("初始化平台 RSA 密钥失败: %w", err)
+	}
+	res.PlatformRSAKeyGenerated = generatedKey
 	now := time.Now().Unix()
 	username := strings.TrimSpace(a.cfg.AdminUsername)
 	if username == "" {
@@ -314,6 +320,9 @@ func (a *App) Handler() http.Handler {
 	mapi := a.rateLimit(a.handleMapi)
 	mux.HandleFunc("GET /submit.php", submit)
 	mux.HandleFunc("POST /submit.php", submit)
+	// go-epay RSA 模式固定提交到 /api/pay/submit；与 submit.php 使用同一套校验与建单逻辑。
+	mux.HandleFunc("GET /api/pay/submit", submit)
+	mux.HandleFunc("POST /api/pay/submit", submit)
 	mux.HandleFunc("GET /mapi.php", mapi)
 	mux.HandleFunc("POST /mapi.php", mapi)
 	mux.HandleFunc("GET /api.php", a.handleAPI)
@@ -341,7 +350,7 @@ func (a *App) Handler() http.Handler {
 		handler = withPrefix(a.cfg.PathPrefix, handler)
 	}
 	handler = recoverMiddleware(handler)
-	handler = securityHeaders(handler)
+	handler = a.securityHeaders(handler)
 	handler = requestLogger(handler)
 	return handler
 }
@@ -370,13 +379,35 @@ func withPrefix(prefix string, next http.Handler) http.Handler {
 	})
 }
 
-func securityHeaders(next http.Handler) http.Handler {
+func (a *App) isAdminPagePath(path string) bool {
+	prefix := a.cfg.PathPrefix
+	if prefix != "" {
+		if !strings.HasPrefix(path, prefix+"/") {
+			return false
+		}
+		path = strings.TrimPrefix(path, prefix)
+	}
+	return path == "/admin" || strings.HasPrefix(path, "/admin/")
+}
+
+func (a *App) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		frameAncestors := ""
+		if a.isAdminPagePath(r.URL.Path) {
+			if st, err := a.store.GetSettings(r.Context()); err == nil {
+				frameAncestors = st.AdminFrameAncestors
+			}
+		}
+		if frameAncestors != "" {
+			h.Set("Content-Security-Policy", frameAncestorsCSP(frameAncestors))
+		} else {
+			h.Set("X-Frame-Options", "DENY")
+			h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+		}
 		next.ServeHTTP(w, r)
 	})
 }

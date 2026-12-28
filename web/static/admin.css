@@ -442,6 +442,8 @@ input:disabled, select:disabled, input.readonly {
 .checkbox-field { justify-content: flex-end; }
 .input-with-btn { display: flex; gap: 8px; }
 .input-with-btn input { flex: 1; min-width: 0; }
+.input-with-btn textarea { flex: 1; min-width: 0; }
+.input-with-btn .btn { flex: none; align-self: flex-start; }
 
 .page-intro { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; margin-bottom: 16px; }
 .page-intro h2 { margin: 0 0 4px; font-size: 17px; letter-spacing: -.2px; }
@@ -561,6 +563,7 @@ input:disabled, select:disabled, input.readonly {
 .test-form .field.grow { flex: 1.4 1 0; }
 .test-form .field:not(.grow) { max-width: 260px; }
 .test-form .btn { flex: none; }
+.pre-line { white-space: pre-line; word-break: break-word; }
 .test-result {
   display: flex;
   align-items: center;

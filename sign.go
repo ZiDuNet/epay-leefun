@@ -15,7 +15,9 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 )
 
 func RandomHex(nBytes int) string {
@@ -71,6 +73,109 @@ func EpayVerify(params map[string]string, key string) bool {
 	}
 	expected := EpaySign(params, key)
 	return subtle.ConstantTimeCompare([]byte(provided), []byte(expected)) == 1
+}
+
+const epayRSATimestampTolerance int64 = 300
+
+// EpayRSASignContent 生成与 go-epay 兼容的 RSA 待签名串。
+// 规则：剔除 sign、sign_type、空白值，按参数名升序，以 k=v 用 & 连接；不进行 URL 编码。
+// 为了防止参数边界歧义，参数名不能为空或包含 &、=，参数值不能包含 &（响应验签场景允许值中含 &）。
+func EpayRSASignContent(params map[string]string, allowAmpersandValues bool) (string, error) {
+	keys := make([]string, 0, len(params))
+	for k, v := range params {
+		if k == "sign" || k == "sign_type" {
+			continue
+		}
+		if strings.Trim(v, " \t\n\r\x00\x0b") == "" {
+			continue
+		}
+		if k == "" || strings.ContainsAny(k, "&=") {
+			return "", fmt.Errorf("参数名无效: %q", k)
+		}
+		if !allowAmpersandValues && strings.Contains(v, "&") {
+			return "", fmt.Errorf("参数 %q 的值不能包含 &", k)
+		}
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		parts = append(parts, k+"="+params[k])
+	}
+	return strings.Join(parts, "&"), nil
+}
+
+func EpayRSASignParams(params map[string]string, key *rsa.PrivateKey, allowAmpersandValues bool) error {
+	if key == nil {
+		return errors.New("RSA 私钥为空")
+	}
+	content, err := EpayRSASignContent(params, allowAmpersandValues)
+	if err != nil {
+		return err
+	}
+	sig, err := RSASignSHA256Base64(key, content)
+	if err != nil {
+		return err
+	}
+	params["sign"] = sig
+	return nil
+}
+
+func EpayRSAVerifyParams(params map[string]string, pub *rsa.PublicKey, allowAmpersandValues bool) (bool, error) {
+	if pub == nil {
+		return false, errors.New("RSA 公钥为空")
+	}
+	if strings.TrimSpace(params["sign"]) == "" {
+		return false, nil
+	}
+	content, err := EpayRSASignContent(params, allowAmpersandValues)
+	if err != nil {
+		return false, err
+	}
+	if err := RSAVerifySHA256Base64(pub, content, params["sign"]); err != nil {
+		return false, nil
+	}
+	return true, nil
+}
+
+func validEpayRSATimestamp(raw string) bool {
+	ts, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil {
+		return false
+	}
+	skew := time.Now().Unix() - ts
+	return skew <= epayRSATimestampTolerance && skew >= -epayRSATimestampTolerance
+}
+
+// VerifyMerchantRequest 验证商户请求签名（按商户配置选择 MD5 或 RSA）。
+func VerifyMerchantRequest(params map[string]string, m *Merchant) error {
+	if m == nil {
+		return errors.New("商户不存在")
+	}
+	if m.IsRSA() {
+		if !strings.EqualFold(strings.TrimSpace(params["sign_type"]), "RSA") {
+			return errors.New("RSA 商户请求必须使用 sign_type=RSA")
+		}
+		if !validEpayRSATimestamp(params["timestamp"]) {
+			return errors.New("RSA 请求 timestamp 缺失或已过期")
+		}
+		pub, err := ParseRSAPublicKey(m.RSAPublicKey)
+		if err != nil {
+			return errors.New("商户 RSA 公钥无效")
+		}
+		ok, err := EpayRSAVerifyParams(params, pub, false)
+		if err != nil || !ok {
+			return errors.New("签名校验失败")
+		}
+		return nil
+	}
+	if st := strings.TrimSpace(params["sign_type"]); st != "" && !strings.EqualFold(st, "MD5") {
+		return errors.New("该商户仅支持 MD5 签名")
+	}
+	if !EpayVerify(params, m.Secret) {
+		return errors.New("签名校验失败")
+	}
+	return nil
 }
 
 func SecureEqual(a, b string) bool {

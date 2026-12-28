@@ -33,6 +33,7 @@
       <div><dt>AppID</dt><dd class="mono">{{if .Config.AppID}}{{.Config.AppID}}{{else}}—{{end}}</dd></div>
       <div><dt>下单模式</dt><dd>{{if .Config.AlipayMode}}{{.Config.AlipayMode}}{{else}}auto{{end}}</dd></div>
       {{else}}
+      <div><dt>渠道编码</dt><dd class="mono">{{if .Code}}{{.Code}}{{else}}—{{end}}</dd></div>
       <div><dt>上游 PID</dt><dd class="mono">{{if .Config.PID}}{{.Config.PID}}{{else}}—{{end}}</dd></div>
       <div><dt>上游网关</dt><dd class="break mono">{{if .Config.GatewayURL}}{{.Config.GatewayURL}}{{else}}—{{end}}</dd></div>
       {{end}}

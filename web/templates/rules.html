@@ -2,7 +2,7 @@
 <section class="page-intro">
   <div>
     <h2>商品名映射</h2>
-    <p>提交到微信、支付宝、三方易支付渠道前，按规则把商户传入的商品名替换成更合适的展示名称。</p>
+    <p>按商户维护商品名映射规则：提交到微信、支付宝、三方易支付渠道前，把该商户传入的商品名替换成更合适的展示名称。</p>
   </div>
   <div class="action-group">
     <a class="btn btn-primary" href="{{path "/admin/rules/new"}}">+ 新增映射规则</a>
@@ -13,6 +13,14 @@
   <section class="card">
     <div class="card-head"><div><h2>测试映射</h2><p>输入商户传入的商品名，查看最终提交给渠道的名称</p></div></div>
     <form method="get" action="{{path "/admin/rules"}}" class="test-form">
+      <div class="field">
+        <label for="test_pid">商户</label>
+        <select id="test_pid" name="test_pid">
+          {{range .Merchants}}
+          <option value="{{.PID}}" {{if eq $.TestPID .PID}}selected{{end}}>{{.Name}}（{{.PID}}）</option>
+          {{end}}
+        </select>
+      </div>
       <div class="field grow">
         <label for="test_name">原始商品名</label>
         <input id="test_name" name="test_name" type="text" value="{{.TestName}}" placeholder="例如 TUC1">
@@ -42,8 +50,10 @@
   <section class="card tip-card">
     <div class="card-head"><div><h2>使用说明</h2><p>规则按优先级从小到大匹配，命中第一条即停止</p></div></div>
     <ul class="tip-list">
-      <li><strong>匹配方式：</strong>包含（不区分大小写）、完全匹配、正则表达式；匹配内容填 <code>*</code> 可作为兜底规则。</li>
-      <li><strong>目标商品名模板：</strong>支持占位符 <code>{name}</code>、<code>{money}</code>、<code>{trade_no}</code>，例如 <code>AI 服务费 ¥{money}</code>。</li>
+      <li><strong>按商户隔离：</strong>每条规则只对所属商户的订单生效，不再使用全局规则。</li>
+      <li><strong>匹配方式：</strong>包含（不区分大小写）、完全匹配、正则表达式；匹配内容填 <code>*</code> 可作为该商户的兜底规则。</li>
+      <li><strong>目标商品名模板：</strong>支持 <code>{name}</code>、<code>{money}</code>、<code>{trade_no}</code>；包含/完全匹配还支持 <code>{matched}</code>（命中部分）与 <code>{rest}</code>（命中后的剩余部分）；正则支持捕获组 <code>{0}</code>、<code>{1}</code>…<code>{9}</code>。</li>
+      <li><strong>批量数字后缀示例：</strong>原始商品名 <code>TUC1</code>、<code>TUC2</code>，可用一条规则：匹配内容 <code>TUC</code>、匹配方式「包含」、目标 <code>AI服务-{rest}</code>，即可得到 <code>AI服务-1</code>、<code>AI服务-2</code>；或用正则 <code>^TUC(\d+)$</code> + 目标 <code>AI服务-{1}</code>。</li>
       <li><strong>生效范围：</strong>可选择全部渠道、某类渠道，或仅针对某一个具体渠道配置。</li>
       <li><strong>长度限制：</strong>微信直连按 120 字节截断，支付宝最多 200 字，三方易支付最多 60 字。</li>
     </ul>
@@ -55,11 +65,12 @@
   {{if .Rules}}
   <div class="table-wrap">
     <table class="data-table">
-      <thead><tr><th>优先级</th><th>备注</th><th>匹配方式</th><th>匹配内容</th><th>目标商品名</th><th>生效范围</th><th>状态</th><th class="right">操作</th></tr></thead>
+      <thead><tr><th>优先级</th><th>所属商户</th><th>备注</th><th>匹配方式</th><th>匹配内容</th><th>目标商品名</th><th>生效范围</th><th>状态</th><th class="right">操作</th></tr></thead>
       <tbody>
         {{range .Rules}}
         <tr>
           <td class="mono">{{.Rule.Priority}}</td>
+          <td>{{.MerchantLabel}}</td>
           <td>{{if .Rule.Label}}{{.Rule.Label}}{{else}}<span class="muted">—</span>{{end}}</td>
           <td>
             {{if eq .Rule.MatchType "exact"}}<span class="badge badge-blue">完全匹配</span>
@@ -89,7 +100,7 @@
   {{else}}
   <div class="empty-state tall">
     <strong>还没有商品名映射</strong>
-    <p>添加规则后，可以把商户传入的内部代号（如 TUC1）转换成微信 / 支付宝 / 三方易支付上更清晰的商品名称。</p>
+    <p>选择商户后添加规则，可以把该商户传入的内部代号（如 TUC1/TUC2）转换成微信 / 支付宝 / 三方易支付上更清晰的商品名称。</p>
     <a class="btn btn-primary" href="{{path "/admin/rules/new"}}">新增映射规则</a>
   </div>
   {{end}}
