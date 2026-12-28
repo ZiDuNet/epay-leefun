@@ -1,0 +1,67 @@
+{{define "content"}}
+<section class="page-intro">
+  <div>
+    <h2>支付渠道</h2>
+    <p>订单按优先级从小到大依次派单，渠道失败会自动尝试下一个。关闭的渠道不会被新订单使用。</p>
+  </div>
+  <div class="action-group">
+    <a class="btn btn-primary" href="{{path "/admin/channels/new"}}?kind=wechat">+ 微信支付直连</a>
+    <a class="btn btn-primary" href="{{path "/admin/channels/new"}}?kind=alipay">+ 支付宝直连</a>
+    <a class="btn btn-primary" href="{{path "/admin/channels/new"}}?kind=epay">+ 三方易支付</a>
+  </div>
+</section>
+
+{{if .Channels}}
+<section class="channel-grid">
+  {{range .Channels}}
+  <article class="card channel-card {{if not .Enabled}}disabled{{end}}">
+    <div class="channel-card-head">
+      <div class="channel-card-title">
+        <span class="badge badge-kind-{{.Kind}}">{{.KindText}}</span>
+        <h3>{{.Name}}</h3>
+      </div>
+      <span class="badge {{if .Enabled}}badge-green{{else}}badge-gray{{end}}">{{if .Enabled}}启用中{{else}}已停用{{end}}</span>
+    </div>
+    <dl class="kv-list compact">
+      <div><dt>支持方式</dt><dd>{{.PayTypesDisplay}}</dd></div>
+      <div><dt>派单优先级</dt><dd>{{.Priority}}<span class="muted">（数字越小越先尝试）</span></dd></div>
+      {{if eq .Kind "wechat"}}
+      <div><dt>AppID</dt><dd class="mono">{{if .Config.AppID}}{{.Config.AppID}}{{else}}—{{end}}</dd></div>
+      <div><dt>商户号</dt><dd class="mono">{{if .Config.MchID}}{{.Config.MchID}}{{else}}—{{end}}</dd></div>
+      <div><dt>微信内 JSAPI</dt><dd>{{if .Config.MPSecret}}<span class="badge badge-green">已配置公众号授权</span>{{else}}<span class="muted">未配置（长按二维码）</span>{{end}}</dd></div>
+      {{else if eq .Kind "alipay"}}
+      <div><dt>AppID</dt><dd class="mono">{{if .Config.AppID}}{{.Config.AppID}}{{else}}—{{end}}</dd></div>
+      <div><dt>下单模式</dt><dd>{{if .Config.AlipayMode}}{{.Config.AlipayMode}}{{else}}auto{{end}}</dd></div>
+      {{else}}
+      <div><dt>上游 PID</dt><dd class="mono">{{if .Config.PID}}{{.Config.PID}}{{else}}—{{end}}</dd></div>
+      <div><dt>上游网关</dt><dd class="break mono">{{if .Config.GatewayURL}}{{.Config.GatewayURL}}{{else}}—{{end}}</dd></div>
+      {{end}}
+    </dl>
+    <div class="channel-card-actions">
+      <a class="btn btn-ghost btn-sm" href="{{path "/admin/channels"}}/{{.ID}}/edit">编辑配置</a>
+      <form method="post" action="{{path "/admin/channels"}}/{{.ID}}/toggle" class="inline-form">
+        <input type="hidden" name="csrf" value="{{$.Base.CSRF}}">
+        <button class="btn btn-ghost btn-sm" type="submit">{{if .Enabled}}停用{{else}}启用{{end}}</button>
+      </form>
+      <form method="post" action="{{path "/admin/channels"}}/{{.ID}}/delete" class="inline-form" data-confirm="确认删除渠道「{{.Name}}」？已有订单记录的渠道不能删除。">
+        <input type="hidden" name="csrf" value="{{$.Base.CSRF}}">
+        <button class="btn btn-ghost btn-sm danger-text" type="submit">删除</button>
+      </form>
+    </div>
+  </article>
+  {{end}}
+</section>
+{{else}}
+<section class="card">
+  <div class="empty-state tall">
+    <strong>还没有支付渠道</strong>
+    <p>至少配置一个渠道后，商户才能通过易支付接口成功下单。推荐先添加三方易支付测试，或直接配置微信 / 支付宝官方商户。</p>
+    <div class="action-group center">
+      <a class="btn btn-primary" href="{{path "/admin/channels/new"}}?kind=wechat">添加微信支付</a>
+      <a class="btn btn-primary" href="{{path "/admin/channels/new"}}?kind=alipay">添加支付宝</a>
+      <a class="btn btn-primary" href="{{path "/admin/channels/new"}}?kind=epay">添加三方易支付</a>
+    </div>
+  </div>
+</section>
+{{end}}
+{{end}}

@@ -1,0 +1,114 @@
+{{define "content"}}
+<div class="detail-top">
+  <a class="back-link" href="{{path "/admin/orders"}}">‹ 返回订单列表</a>
+  <div class="detail-heading">
+    <div>
+      <div class="detail-amount">¥{{.Order.Money}}</div>
+      <div class="detail-sub">
+        <span class="badge badge-{{.Order.StatusClass}}">{{.Order.StatusText}}</span>
+        <span class="badge badge-{{.Order.TypeClass}}">{{.Order.TypeText}}</span>
+        {{if .Order.ChannelName}}<span class="badge badge-kind-{{.Order.ChannelKind}}">{{.Order.ChannelName}}</span>{{end}}
+      </div>
+    </div>
+    <div class="detail-actions">
+      {{if eq .Order.Status "pending"}}
+      <form method="post" action="{{path "/admin/orders"}}/{{.Order.TradeNo}}/sync" class="inline-form">
+        <input type="hidden" name="csrf" value="{{.Base.CSRF}}">
+        <button class="btn btn-ghost" type="submit">主动查单</button>
+      </form>
+      <form method="post" action="{{path "/admin/orders"}}/{{.Order.TradeNo}}/close" class="inline-form" data-confirm="确认关闭该订单？关闭后用户将无法继续支付。">
+        <input type="hidden" name="csrf" value="{{.Base.CSRF}}">
+        <button class="btn btn-ghost danger-text" type="submit">关闭订单</button>
+      </form>
+      {{end}}
+      {{if ne .Order.Status "paid"}}
+      <form method="post" action="{{path "/admin/orders"}}/{{.Order.TradeNo}}/paid" class="inline-form" data-confirm="确认手动将订单标记为已支付？此操作会触发商户回调。">
+        <input type="hidden" name="csrf" value="{{.Base.CSRF}}">
+        <button class="btn btn-primary" type="submit">标记已付</button>
+      </form>
+      {{else}}
+      {{if .Order.NotifyURL}}
+      <form method="post" action="{{path "/admin/orders"}}/{{.Order.TradeNo}}/notify" class="inline-form">
+        <input type="hidden" name="csrf" value="{{.Base.CSRF}}">
+        <button class="btn btn-primary" type="submit">重发回调</button>
+      </form>
+      {{end}}
+      {{end}}
+      {{if eq .Order.Status "closed"}}
+      <form method="post" action="{{path "/admin/orders"}}/{{.Order.TradeNo}}/sync" class="inline-form">
+        <input type="hidden" name="csrf" value="{{.Base.CSRF}}">
+        <button class="btn btn-ghost" type="submit">尝试补单</button>
+      </form>
+      {{end}}
+    </div>
+  </div>
+</div>
+
+<div class="two-col detail-grid">
+  <section class="card">
+    <div class="card-head"><div><h2>订单信息</h2><p>商户侧与商品信息</p></div></div>
+    <dl class="kv-list">
+      <div><dt>平台单号</dt><dd class="mono">{{.Order.TradeNo}}</dd></div>
+      <div><dt>商户单号</dt><dd class="mono">{{.Order.OutTradeNo}}</dd></div>
+      <div><dt>商户</dt><dd>{{if .HasMerchant}}{{.Merchant.Name}}{{else}}未知商户{{end}} <span class="muted mono">（PID {{.Order.PID}}）</span></dd></div>
+      <div><dt>支付方式</dt><dd>{{.Order.TypeText}} <span class="muted mono">{{.Order.Type}}</span></dd></div>
+      <div><dt>派单场景</dt><dd>{{.Order.SceneText}}</dd></div>
+      <div><dt>订单金额</dt><dd>¥{{.Order.Money}}</dd></div>
+      <div><dt>原始商品名</dt><dd>{{.Order.Name}}</dd></div>
+      <div><dt>渠道商品名</dt><dd>{{if .Order.ChannelNameUsed}}{{.Order.ChannelNameUsed}}{{else}}<span class="muted">尚未派单</span>{{end}}</dd></div>
+      <div><dt>订单来源</dt><dd>{{.Order.Source}}</dd></div>
+      <div><dt>客户端 IP</dt><dd class="mono">{{if .Order.ClientIP}}{{.Order.ClientIP}}{{else}}—{{end}}</dd></div>
+      <div><dt>设备标识</dt><dd class="mono">{{if .Order.Device}}{{.Order.Device}}{{else}}—{{end}}</dd></div>
+      <div><dt>创建时间</dt><dd>{{fmtTime .Order.CreatedAt}}</dd></div>
+      <div><dt>有效期至</dt><dd>{{fmtTime .Order.ExpireAt}}</dd></div>
+      <div><dt>支付时间</dt><dd>{{fmtTime .Order.PaidAt}}</dd></div>
+      <div><dt>关闭时间</dt><dd>{{fmtTime .Order.ClosedAt}}</dd></div>
+    </dl>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><div><h2>支付与回调</h2><p>渠道派单和商户通知状态</p></div></div>
+    <dl class="kv-list">
+      <div><dt>支付渠道</dt><dd>{{if .Order.ChannelName}}{{.Order.ChannelName}}{{else}}<span class="muted">未派单</span>{{end}}{{if .Order.ChannelKind}} <span class="muted">（{{kindText .Order.ChannelKind}}）</span>{{end}}</dd></div>
+      <div><dt>渠道单号</dt><dd class="mono">{{if .Order.UpstreamTradeNo}}{{.Order.UpstreamTradeNo}}{{else}}—{{end}}</dd></div>
+      <div><dt>支付模式</dt><dd>{{.Order.ModeText}}</dd></div>
+      {{if .Order.PrepayID}}<div><dt>预支付 ID</dt><dd class="mono break">{{.Order.PrepayID}}</dd></div>{{end}}
+      {{if .Order.OpenID}}<div><dt>微信 OpenID</dt><dd class="mono break">{{.Order.OpenID}}</dd></div>{{end}}
+      <div><dt>入账来源</dt><dd>{{if .Order.PaidBy}}{{.Order.PaidBy}}{{else}}—{{end}}</dd></div>
+      <div><dt>回调地址</dt><dd class="break">{{if .Order.NotifyURL}}<a href="{{.Order.NotifyURL}}" target="_blank" rel="noopener noreferrer nofollow">{{.Order.NotifyURL}}</a>{{else}}—{{end}}</dd></div>
+      <div><dt>同步返回地址</dt><dd class="break">{{if .Order.ReturnURL}}<a href="{{.Order.ReturnURL}}" target="_blank" rel="noopener noreferrer nofollow">{{.Order.ReturnURL}}</a>{{else}}—{{end}}</dd></div>
+      <div><dt>回调状态</dt><dd><span class="badge badge-{{.Order.NotifyClass}}">{{.Order.NotifyText}}</span>{{if .Order.NotifyOK}} <span class="muted">最近成功 {{fmtTime .Order.NotifyAt}}</span>{{end}}</dd></div>
+      <div><dt>回调次数</dt><dd>{{.Order.NotifyTries}}</dd></div>
+      <div><dt>最近回调时间</dt><dd>{{fmtTime .Order.NotifyAt}}</dd></div>
+      {{if .Order.NotifyErr}}<div><dt>最近回调错误</dt><dd class="error-text break">{{.Order.NotifyErr}}</dd></div>{{end}}
+      {{if .Order.LastError}}<div><dt>最近派单错误</dt><dd class="error-text break">{{.Order.LastError}}</dd></div>{{end}}
+      {{if .Order.CodeURL}}<div><dt>二维码内容</dt><dd class="break mono">{{.Order.CodeURL}}</dd></div>{{end}}
+      {{if .Order.PayURL}}<div><dt>跳转地址</dt><dd class="break"><a href="{{.Order.PayURL}}" target="_blank" rel="noopener noreferrer nofollow">{{.Order.PayURL}}</a></dd></div>{{end}}
+      {{if .SignedReturnURL}}<div><dt>签名返回地址</dt><dd class="break"><a href="{{.SignedReturnURL}}" target="_blank" rel="noopener noreferrer nofollow">{{.SignedReturnURL}}</a></dd></div>{{end}}
+    </dl>
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head"><div><h2>处理时间线</h2><p>订单创建、派单、支付与回调的完整记录</p></div></div>
+  {{if .Events}}
+  <ol class="timeline">
+    {{range .Events}}
+    <li class="timeline-item">
+      <span class="timeline-dot"></span>
+      <div class="timeline-main">
+        <div class="timeline-head">
+          <strong>{{.Message}}</strong>
+          <span class="badge badge-gray">{{eventLabel .Kind}}</span>
+          <time class="muted">{{fmtTime .CreatedAt}}</time>
+        </div>
+        {{if .Detail}}<div class="timeline-detail">{{.Detail}}</div>{{end}}
+      </div>
+    </li>
+    {{end}}
+  </ol>
+  {{else}}
+  <div class="empty-state"><strong>暂无事件记录</strong></div>
+  {{end}}
+</section>
+{{end}}

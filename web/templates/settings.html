@@ -1,0 +1,78 @@
+{{define "content"}}
+<form method="post" action="{{path "/admin/settings"}}" class="form-page" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{.Base.CSRF}}">
+  <div class="two-col settings-grid">
+    <section class="card form-card">
+      <div class="card-head"><div><h2>基础设置</h2><p>站点展示、对外访问地址与订单规则</p></div></div>
+      <div class="form-grid">
+        <div class="field span-2">
+          <label for="site_name">站点名称 <span class="req">*</span></label>
+          <input id="site_name" name="site_name" type="text" value="{{.Settings.SiteName}}" maxlength="60" required>
+          <div class="hint">显示在后台标题与登录页。</div>
+        </div>
+        <div class="field span-2">
+          <label for="base_url">对外访问地址</label>
+          <input id="base_url" name="base_url" type="text" class="mono" value="{{.Settings.BaseURL}}" placeholder="{{.BaseNow}}" maxlength="300">
+          <div class="hint">例如 <code>https://pay.example.com/epay</code>，需要包含反向代理的路径前缀，末尾不要加 <code>/</code>。留空则按当前请求 Host 自动推导。微信 / 支付宝 / 三方易支付回调地址都会基于此地址生成。</div>
+          {{if .BaseURLWarning}}<div class="inline-warning">{{.BaseURLWarning}}</div>{{end}}
+        </div>
+        <div class="field">
+          <label for="order_ttl_minutes">订单有效期（分钟）<span class="req">*</span></label>
+          <input id="order_ttl_minutes" name="order_ttl_minutes" type="number" min="1" max="1440" value="{{.Settings.OrderTTLMinutes}}" required>
+          <div class="hint">超时未支付的订单会关闭，并向渠道发起关单。</div>
+        </div>
+        <div class="field">
+          <label for="min_amount">最小支付金额（元）<span class="req">*</span></label>
+          <input id="min_amount" name="min_amount" type="text" value="{{.Settings.MinAmount}}" placeholder="0.01" required>
+          <div class="hint">低于该金额的下单请求会被拒绝。</div>
+        </div>
+        <div class="field span-2">
+          <label for="default_order_name">默认商品名 <span class="req">*</span></label>
+          <input id="default_order_name" name="default_order_name" type="text" value="{{.Settings.DefaultOrderName}}" maxlength="60" required>
+          <div class="hint">商户未传商品名，且没有匹配到商品名映射规则时使用。</div>
+        </div>
+        <div class="field span-2">
+          <label class="check-label">
+            <input type="checkbox" name="auto_close" value="1" {{if .Settings.AutoClose}}checked{{end}}>
+            <span><strong>自动关闭超时订单</strong><small>后台每 {{.Runtime.SweepInterval}} 扫描一次待支付订单；关闭后若渠道仍回调支付成功，会标记为「超时补付」并正常入账回调。</small></span>
+          </label>
+        </div>
+      </div>
+      <div class="form-actions left">
+        <button class="btn btn-primary btn-lg" type="submit">保存系统设置</button>
+      </div>
+    </section>
+
+    <div class="settings-side">
+      <section class="card">
+        <div class="card-head"><div><h2>接口地址</h2><p>按当前对外访问地址生成</p></div></div>
+        <dl class="kv-list">
+          <div><dt>易支付基址</dt><dd class="mono break">{{if .EffectiveBase}}{{.EffectiveBase}}{{else}}未配置{{end}}</dd></div>
+          <div><dt>跳转收银台</dt><dd class="mono break">{{if .EffectiveBase}}{{.EffectiveBase}}/submit.php{{else}}/submit.php{{end}}</dd></div>
+          <div><dt>统一下单 API</dt><dd class="mono break">{{if .EffectiveBase}}{{.EffectiveBase}}/mapi.php{{else}}/mapi.php{{end}}</dd></div>
+          <div><dt>订单查询 API</dt><dd class="mono break">{{if .EffectiveBase}}{{.EffectiveBase}}/api.php{{else}}/api.php{{end}}</dd></div>
+          <div><dt>微信回调模板</dt><dd class="mono break">{{if .EffectiveBase}}{{.EffectiveBase}}{{end}}/notify/wechat/{渠道ID}</dd></div>
+          <div><dt>支付宝回调模板</dt><dd class="mono break">{{if .EffectiveBase}}{{.EffectiveBase}}{{end}}/notify/alipay/{渠道ID}</dd></div>
+          <div><dt>三方易支付回调模板</dt><dd class="mono break">{{if .EffectiveBase}}{{.EffectiveBase}}{{end}}/notify/epay/{渠道ID}</dd></div>
+        </dl>
+      </section>
+      <section class="card">
+        <div class="card-head"><div><h2>运行信息</h2><p>由环境变量与启动参数决定</p></div></div>
+        <dl class="kv-list">
+          <div><dt>监听地址</dt><dd class="mono">{{.Runtime.ListenAddr}}</dd></div>
+          <div><dt>路径前缀</dt><dd class="mono">{{if .Runtime.PathPrefix}}{{.Runtime.PathPrefix}}{{else}}（根路径）{{end}}</dd></div>
+          <div><dt>数据目录</dt><dd class="mono break">{{.Runtime.DataDir}}</dd></div>
+          <div><dt>主动查单间隔</dt><dd>{{.Runtime.ReconcileInterval}}</dd></div>
+          <div><dt>关单扫描间隔</dt><dd>{{.Runtime.SweepInterval}}</dd></div>
+          <div><dt>当前请求地址</dt><dd class="mono break">{{.BaseNow}}</dd></div>
+          <div><dt>版本</dt><dd>v{{.Runtime.Version}}</dd></div>
+        </dl>
+      </section>
+      <section class="card notice-card">
+        <h3>管理员账号</h3>
+        <p>管理员账号与密码由环境变量 <code>ADMIN_USERNAME</code>、<code>ADMIN_PASSWORD</code> 控制。设置了 <code>ADMIN_PASSWORD</code> 时每次启动都会同步为该密码；留空时使用首次启动生成的随机密码（仅在启动日志中打印一次）。</p>
+      </section>
+    </div>
+  </div>
+</form>
+{{end}}

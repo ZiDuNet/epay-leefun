@@ -1,0 +1,73 @@
+{{define "layout"}}<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>{{.Base.Title}} · {{.Base.SiteName}}</title>
+  <link rel="stylesheet" href="{{asset "admin.css"}}">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="{{path "/admin"}}">
+      <span class="brand-mark">E</span>
+      <span class="brand-text"><strong>EPay</strong><small>聚合支付网关</small></span>
+    </a>
+    <nav class="nav" aria-label="管理后台导航">
+      <a href="{{path "/admin"}}" class="{{if eq .Base.Nav "dashboard"}}active{{end}}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>概览</span>
+      </a>
+      <a href="{{path "/admin/orders"}}" class="{{if eq .Base.Nav "orders"}}active{{end}}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-3-2-2 2-2-2-2 2-2-2-3 2V4a1 1 0 0 1 1-1Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+        <span>订单</span>
+      </a>
+      <a href="{{path "/admin/channels"}}" class="{{if eq .Base.Nav "channels"}}active{{end}}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h4"/></svg>
+        <span>支付渠道</span>
+      </a>
+      <a href="{{path "/admin/rules"}}" class="{{if eq .Base.Nav "rules"}}active{{end}}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10l5 5-5 5H4V7Z"/><circle cx="8" cy="12" r="1.2"/></svg>
+        <span>商品名映射</span>
+      </a>
+      <a href="{{path "/admin/merchants"}}" class="{{if eq .Base.Nav "merchants"}}active{{end}}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.8-3.2 2.9-5 5.5-5s4.7 1.8 5.5 5"/><path d="M16 11.5a2.7 2.7 0 1 0 0-5.4M17 19.5c-.2-1.6-.6-2.9-1.4-4 2.3-.3 4.1 1 4.7 4"/></svg>
+        <span>商户接入</span>
+      </a>
+      <a href="{{path "/admin/settings"}}" class="{{if eq .Base.Nav "settings"}}active{{end}}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3V2.8h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
+        <span>系统设置</span>
+      </a>
+    </nav>
+    <div class="sidebar-foot">
+      <span>v{{.Base.Version}}</span>
+      <span>易支付协议</span>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <h1>{{.Base.Title}}</h1>
+        <span class="topbar-site">{{.Base.SiteName}}</span>
+      </div>
+      <div class="topbar-actions">
+        <span class="user-chip" title="当前管理员">{{.Base.Username}}</span>
+        <form method="post" action="{{path "/admin/logout"}}" class="inline-form">
+          <input type="hidden" name="csrf" value="{{.Base.CSRF}}">
+          <button class="btn btn-ghost btn-sm" type="submit">退出</button>
+        </form>
+      </div>
+    </header>
+
+    <main class="content">
+      {{if .Base.Success}}<div class="flash ok" role="status">{{.Base.Success}}</div>{{end}}
+      {{if .Base.Error}}<div class="flash err" role="alert">{{.Base.Error}}</div>{{end}}
+      {{template "content" .}}
+    </main>
+  </div>
+</div>
+<script src="{{asset "admin.js"}}" defer></script>
+</body>
+</html>{{end}}

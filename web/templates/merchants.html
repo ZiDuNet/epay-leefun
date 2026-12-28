@@ -1,0 +1,61 @@
+{{define "content"}}
+<section class="page-intro">
+  <div>
+    <h2>商户接入</h2>
+    <p>每个接入产品分配独立商户号与密钥，用于易支付协议验签与回调签名。</p>
+  </div>
+  <div class="action-group">
+    <a class="btn btn-primary" href="{{path "/admin/merchants/new"}}">+ 新增商户</a>
+  </div>
+</section>
+
+<section class="card connect-card">
+  <div class="card-head"><div><h2>接入信息</h2><p>业务系统按标准易支付协议对接</p></div></div>
+  <div class="connect-grid">
+    <div><span>接口基址</span><code>{{if .APIBase}}{{.APIBase}}{{else}}请先在系统设置中配置对外访问地址{{end}}</code></div>
+    <div><span>下单入口</span><code>/submit.php（跳转收银台） / /mapi.php（JSON）</code></div>
+    <div><span>查单入口</span><code>/api.php?act=order</code></div>
+    <div><span>签名算法</span><code>MD5：参数排序拼接后直接追加商户密钥</code></div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><div><h2>商户列表</h2><p>共 {{len .Merchants}} 个接入商户</p></div></div>
+  {{if .Merchants}}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>商户号 PID</th><th>商户名称</th><th>商户密钥</th><th>允许的支付方式</th><th>状态</th><th>更新时间</th><th class="right">操作</th></tr></thead>
+      <tbody>
+        {{range .Merchants}}
+        <tr>
+          <td class="mono strong">{{.PID}}</td>
+          <td>{{.Name}}</td>
+          <td class="mono muted">{{maskSecret .Secret}}</td>
+          <td>{{if eq .AllowedTypes "*"}}<span class="badge badge-blue">全部方式</span>{{else}}{{.AllowedTypes}}{{end}}</td>
+          <td><span class="badge {{if .Enabled}}badge-green{{else}}badge-gray{{end}}">{{if .Enabled}}启用{{else}}停用{{end}}</span></td>
+          <td class="muted nowrap">{{fmtTime .UpdatedAt}}</td>
+          <td class="nowrap right">
+            <a class="btn btn-ghost btn-sm" href="{{path "/admin/merchants"}}/{{.PID}}/edit">编辑</a>
+            <form method="post" action="{{path "/admin/merchants"}}/{{.PID}}/toggle" class="inline-form">
+              <input type="hidden" name="csrf" value="{{$.Base.CSRF}}">
+              <button class="btn btn-ghost btn-sm" type="submit">{{if .Enabled}}停用{{else}}启用{{end}}</button>
+            </form>
+            <form method="post" action="{{path "/admin/merchants"}}/{{.PID}}/delete" class="inline-form" data-confirm="确认删除商户「{{.Name}}」？已有订单记录的商户不能删除。">
+              <input type="hidden" name="csrf" value="{{$.Base.CSRF}}">
+              <button class="btn btn-ghost btn-sm danger-text" type="submit">删除</button>
+            </form>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <div class="empty-state tall">
+    <strong>还没有接入商户</strong>
+    <p>新增商户后即可把商户号与密钥配置到业务系统。</p>
+    <a class="btn btn-primary" href="{{path "/admin/merchants/new"}}">新增商户</a>
+  </div>
+  {{end}}
+</section>
+{{end}}

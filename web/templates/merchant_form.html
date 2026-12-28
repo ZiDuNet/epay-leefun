@@ -1,0 +1,53 @@
+{{define "content"}}
+<div class="form-page narrow-form">
+  <div class="form-top">
+    <a class="back-link" href="{{path "/admin/merchants"}}">‹ 返回商户接入</a>
+    <div class="form-heading"><h2>{{.Title}}</h2></div>
+  </div>
+  <form method="post" action="{{path .Action}}" class="form-layout" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{.Base.CSRF}}">
+    <section class="card form-card">
+      <div class="card-head"><div><h2>商户信息</h2><p>商户密钥用于易支付请求验签、查单与异步通知签名</p></div></div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="pid">商户号 PID {{if .IsEdit}}<span class="req">*</span>{{else}}<span class="muted">（留空自动生成）</span>{{end}}</label>
+          <input id="pid" name="pid" type="text" value="{{.PID}}" maxlength="32" placeholder="例如 1000" {{if .IsEdit}}readonly class="readonly"{{end}}>
+          <div class="hint">{{if .IsEdit}}商户号创建后不可修改。{{else}}1–32 位字母、数字、下划线或短横线，需在所有接入产品中唯一。{{end}}</div>
+        </div>
+        <div class="field">
+          <label for="name">商户名称 <span class="req">*</span></label>
+          <input id="name" name="name" type="text" value="{{.Name}}" maxlength="60" placeholder="例如：New API 主站" required>
+        </div>
+        <div class="field span-2">
+          <label for="secret">商户密钥 <span class="req">*</span></label>
+          <div class="input-with-btn">
+            <input id="secret" name="secret" type="text" class="mono" value="{{.Secret}}" maxlength="128" placeholder="{{if .IsEdit}}留空则保持原密钥{{else}}留空自动生成 32 位随机密钥{{end}}" spellcheck="false">
+            <button class="btn btn-ghost" type="button" id="gen-secret">随机生成</button>
+          </div>
+          <div class="hint">长度 8–128 位，不能包含空白字符。请像密码一样妥善保管，并配置到业务系统的易支付设置中。</div>
+        </div>
+        <div class="field span-2">
+          <label for="allowed_types">允许的支付方式</label>
+          <input id="allowed_types" name="allowed_types" type="text" value="{{.AllowedTypes}}" placeholder="* 或 wxpay,alipay,qqpay">
+          <div class="hint">填写 <code>*</code> 或留空表示不限制；也可以只允许部分方式，例如 <code>wxpay,alipay</code>。</div>
+        </div>
+        <div class="field span-2">
+          <label class="check-label">
+            <input type="checkbox" name="enabled" value="1" {{if .Enabled}}checked{{end}}>
+            <span><strong>启用该商户</strong><small>停用后该商户无法创建新订单，已有订单仍可正常查询与接收回调。</small></span>
+          </label>
+        </div>
+      </div>
+      {{if .IsEdit}}
+      <div class="notice">
+        接入地址：<code>{{path "/mapi.php"}}</code> / <code>{{path "/submit.php"}}</code> / <code>{{path "/api.php"}}</code>。完整参数与签名说明见项目 README。
+      </div>
+      {{end}}
+    </section>
+    <div class="form-actions">
+      <button class="btn btn-primary btn-lg" type="submit">保存商户</button>
+      <a class="btn btn-ghost btn-lg" href="{{path "/admin/merchants"}}">取消</a>
+    </div>
+  </form>
+</div>
+{{end}}

@@ -1,0 +1,97 @@
+{{define "content"}}
+<section class="page-intro">
+  <div>
+    <h2>商品名映射</h2>
+    <p>提交到微信、支付宝、三方易支付渠道前，按规则把商户传入的商品名替换成更合适的展示名称。</p>
+  </div>
+  <div class="action-group">
+    <a class="btn btn-primary" href="{{path "/admin/rules/new"}}">+ 新增映射规则</a>
+  </div>
+</section>
+
+<div class="two-col rules-top">
+  <section class="card">
+    <div class="card-head"><div><h2>测试映射</h2><p>输入商户传入的商品名，查看最终提交给渠道的名称</p></div></div>
+    <form method="get" action="{{path "/admin/rules"}}" class="test-form">
+      <div class="field grow">
+        <label for="test_name">原始商品名</label>
+        <input id="test_name" name="test_name" type="text" value="{{.TestName}}" placeholder="例如 TUC1">
+      </div>
+      <div class="field">
+        <label for="test_scope">模拟渠道</label>
+        <select id="test_scope" name="test_scope">
+          {{range .ScopeOptions}}
+          <option value="{{.Value}}" {{if eq $.TestScope .Value}}selected{{end}}>{{.Label}}</option>
+          {{end}}
+        </select>
+      </div>
+      <button class="btn btn-primary" type="submit">测试</button>
+    </form>
+    {{if .TestResult}}
+    <div class="test-result">
+      <div><span>原始名称</span><strong>{{.TestResult.Original}}</strong></div>
+      <div class="arrow">→</div>
+      <div><span>渠道商品名</span><strong class="success-text">{{.TestResult.Resolved}}</strong></div>
+      <div class="test-meta">
+        {{if .TestResult.Matched}}命中规则 #{{.TestResult.RuleID}} {{.TestResult.RuleLabel}}（{{.TestResult.ScopeLabel}}）{{else}}未命中任何规则，沿用原始商品名{{end}}
+      </div>
+    </div>
+    {{end}}
+    <div class="hint" style="margin-top:12px">选择「全部渠道」时仅评估范围为全部渠道的通用规则；选择具体渠道类型或某个渠道可测试对应范围的规则。</div>
+  </section>
+  <section class="card tip-card">
+    <div class="card-head"><div><h2>使用说明</h2><p>规则按优先级从小到大匹配，命中第一条即停止</p></div></div>
+    <ul class="tip-list">
+      <li><strong>匹配方式：</strong>包含（不区分大小写）、完全匹配、正则表达式；匹配内容填 <code>*</code> 可作为兜底规则。</li>
+      <li><strong>目标商品名模板：</strong>支持占位符 <code>{name}</code>、<code>{money}</code>、<code>{trade_no}</code>，例如 <code>AI 服务费 ¥{money}</code>。</li>
+      <li><strong>生效范围：</strong>可选择全部渠道、某类渠道，或仅针对某一个具体渠道配置。</li>
+      <li><strong>长度限制：</strong>微信直连按 120 字节截断，支付宝最多 200 字，三方易支付最多 60 字。</li>
+    </ul>
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head"><div><h2>规则列表</h2><p>共 {{len .Rules}} 条，按优先级排序</p></div></div>
+  {{if .Rules}}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>优先级</th><th>备注</th><th>匹配方式</th><th>匹配内容</th><th>目标商品名</th><th>生效范围</th><th>状态</th><th class="right">操作</th></tr></thead>
+      <tbody>
+        {{range .Rules}}
+        <tr>
+          <td class="mono">{{.Rule.Priority}}</td>
+          <td>{{if .Rule.Label}}{{.Rule.Label}}{{else}}<span class="muted">—</span>{{end}}</td>
+          <td>
+            {{if eq .Rule.MatchType "exact"}}<span class="badge badge-blue">完全匹配</span>
+            {{else if eq .Rule.MatchType "regex"}}<span class="badge badge-violet">正则</span>
+            {{else}}<span class="badge badge-gray">包含</span>{{end}}
+          </td>
+          <td class="mono">{{.Rule.Source}}</td>
+          <td><strong>{{.Rule.Target}}</strong></td>
+          <td>{{.ScopeLabel}}</td>
+          <td><span class="badge {{if .Rule.Enabled}}badge-green{{else}}badge-gray{{end}}">{{if .Rule.Enabled}}启用{{else}}停用{{end}}</span></td>
+          <td class="nowrap right">
+            <a class="btn btn-ghost btn-sm" href="{{path "/admin/rules"}}/{{.Rule.ID}}/edit">编辑</a>
+            <form method="post" action="{{path "/admin/rules"}}/{{.Rule.ID}}/toggle" class="inline-form">
+              <input type="hidden" name="csrf" value="{{$.Base.CSRF}}">
+              <button class="btn btn-ghost btn-sm" type="submit">{{if .Rule.Enabled}}停用{{else}}启用{{end}}</button>
+            </form>
+            <form method="post" action="{{path "/admin/rules"}}/{{.Rule.ID}}/delete" class="inline-form" data-confirm="确认删除这条商品名映射规则？">
+              <input type="hidden" name="csrf" value="{{$.Base.CSRF}}">
+              <button class="btn btn-ghost btn-sm danger-text" type="submit">删除</button>
+            </form>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <div class="empty-state tall">
+    <strong>还没有商品名映射</strong>
+    <p>添加规则后，可以把商户传入的内部代号（如 TUC1）转换成微信 / 支付宝 / 三方易支付上更清晰的商品名称。</p>
+    <a class="btn btn-primary" href="{{path "/admin/rules/new"}}">新增映射规则</a>
+  </div>
+  {{end}}
+</section>
+{{end}}

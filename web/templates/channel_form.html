@@ -1,0 +1,181 @@
+{{define "content"}}
+<div class="form-page">
+  <div class="form-top">
+    <a class="back-link" href="{{path "/admin/channels"}}">‹ 返回支付渠道</a>
+    <div class="form-heading">
+      <span class="badge badge-kind-{{.Kind}}">{{.KindLabel}}</span>
+      <h2>{{.Title}}</h2>
+    </div>
+  </div>
+
+  <form method="post" action="{{path .Action}}" class="form-layout" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{.Base.CSRF}}">
+    <input type="hidden" name="kind" value="{{.Kind}}">
+
+    <section class="card form-card">
+      <div class="card-head"><div><h2>基础信息</h2><p>渠道名称用于后台识别与订单展示</p></div></div>
+      <div class="form-grid">
+        <div class="field span-2">
+          <label for="name">渠道名称 <span class="req">*</span></label>
+          <input id="name" name="name" type="text" value="{{.Name}}" maxlength="60" placeholder="{{if eq .Kind "wechat"}}例如：微信支付 · 主商户{{else if eq .Kind "alipay"}}例如：支付宝 · 主商户{{else}}例如：彩虹易支付 · 主通道{{end}}" required autofocus>
+        </div>
+        <div class="field">
+          <label for="priority">派单优先级</label>
+          <input id="priority" name="priority" type="number" min="0" max="9999" value="{{.Priority}}" required>
+          <div class="hint">数字越小越优先，同方式多渠道时按该顺序依次尝试。</div>
+        </div>
+        <div class="field checkbox-field">
+          <label class="check-label">
+            <input type="checkbox" name="enabled" value="1" {{if .Enabled}}checked{{end}}>
+            <span><strong>启用该渠道</strong><small>关闭后新订单不会派发到此渠道，已创建订单仍可接收回调。</small></span>
+          </label>
+        </div>
+        {{if eq .Kind "epay"}}
+        <div class="field span-2">
+          <label for="pay_types">支持的支付方式 <span class="req">*</span></label>
+          <input id="pay_types" name="pay_types" type="text" value="{{.PayTypes}}" placeholder="wxpay,alipay,qqpay" required>
+          <div class="hint">逗号分隔，直接透传给上游易支付平台的 type 参数；填写 <code>*</code> 表示全部方式。</div>
+        </div>
+        {{else}}
+        <div class="field span-2">
+          <label>支持的支付方式</label>
+          <input type="text" value="{{if eq .Kind "wechat"}}wxpay{{else}}alipay{{end}}" disabled>
+          <div class="hint">直连渠道的支付方式固定为 {{if eq .Kind "wechat"}}wxpay{{else}}alipay{{end}}。</div>
+        </div>
+        {{end}}
+      </div>
+    </section>
+
+    {{if eq .Kind "wechat"}}
+    <section class="card form-card">
+      <div class="card-head"><div><h2>微信支付 V3 配置</h2><p>电脑 Native 扫码、手机浏览器 H5、微信内 JSAPI，需要公网 HTTPS 回调</p></div></div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="app_id">AppID <span class="req">*</span></label>
+          <input id="app_id" name="app_id" type="text" value="{{.AppID}}" placeholder="wx1234567890abcdef" required>
+          <div class="hint">与商户号绑定的公众号 / 小程序 / 开放平台 AppID。</div>
+        </div>
+        <div class="field">
+          <label for="mch_id">商户号 mchid <span class="req">*</span></label>
+          <input id="mch_id" name="mch_id" type="text" value="{{.MchID}}" placeholder="1900000001" required>
+        </div>
+        <div class="field">
+          <label for="serial_no">商户 API 证书序列号 <span class="req">*</span></label>
+          <input id="serial_no" name="serial_no" type="text" value="{{.SerialNo}}" placeholder="40 位十六进制序列号" required>
+          <div class="hint">微信商户平台 → 账户中心 → API 安全 → 商户 API 证书。</div>
+        </div>
+        <div class="field">
+          <label for="wechat_api_base">API 地址（可选）</label>
+          <input id="wechat_api_base" name="wechat_api_base" type="text" value="{{.WechatAPIBase}}" placeholder="https://api.mch.weixin.qq.com">
+          <div class="hint">留空使用微信官方地址。仅在代理或测试环境需要修改。</div>
+        </div>
+        <div class="field span-2">
+          <label for="private_key">商户 API 私钥 <span class="req">{{if not .HasPrivateKey}}*{{end}}</span></label>
+          <textarea id="private_key" name="private_key" rows="5" spellcheck="false" placeholder="{{if .HasPrivateKey}}已配置，留空保持不变；如需更换请粘贴新的 PEM 私钥{{else}}粘贴 apiclient_key.pem 内容（-----BEGIN PRIVATE KEY-----）{{end}}">{{.PrivateKey}}</textarea>
+          <div class="hint">对应 apiclient_key.pem，仅保存在本机数据库中，不会展示在列表页。</div>
+        </div>
+        <div class="field span-2">
+          <label for="platform_public_key">微信支付公钥 / 平台证书 <span class="req">{{if not .HasPlatformPublicKey}}*{{end}}</span></label>
+          <textarea id="platform_public_key" name="platform_public_key" rows="4" spellcheck="false" placeholder="{{if .HasPlatformPublicKey}}已配置，留空保持不变；如需更换请粘贴新的公钥或证书{{else}}粘贴微信支付公钥或平台证书 PEM（用于回调验签）{{end}}">{{.PlatformPublicKey}}</textarea>
+          <div class="hint">使用「微信支付公钥」模式时粘贴公钥 PEM；使用平台证书模式时粘贴证书 PEM。回调验签必须配置。</div>
+        </div>
+        <div class="field">
+          <label for="api_v3_key">APIv3 密钥 <span class="req">{{if not .HasAPIv3Key}}*{{end}}</span></label>
+          <input id="api_v3_key" name="api_v3_key" type="password" value="{{.APIv3Key}}" placeholder="{{if .HasAPIv3Key}}已配置，留空保持不变{{else}}32 位 APIv3 密钥{{end}}" autocomplete="new-password">
+          <div class="hint">微信商户平台设置的 32 字节 APIv3 密钥，用于回调解密。</div>
+        </div>
+        <div class="field">
+          <label for="platform_serial">平台公钥 ID / 序列号（可选）</label>
+          <input id="platform_serial" name="platform_serial" type="text" value="{{.PlatformSerial}}" placeholder="PUB_KEY_ID_... 或平台证书序列号">
+          <div class="hint">填写后回调会额外校验 Wechatpay-Serial；可留空。</div>
+        </div>
+        <div class="field span-2">
+          <label for="mp_secret">公众号 AppSecret（可选，微信内 JSAPI 支付）</label>
+          <input id="mp_secret" name="mp_secret" type="password" value="{{.MPSecret}}" placeholder="{{if .HasMPSecret}}已配置，留空保持不变{{else}}认证服务号的 AppSecret；留空则微信内回落长按识别二维码{{end}}" autocomplete="new-password">
+          <div class="hint">填写后，微信内置浏览器打开收银台会先通过公众号 <code>snsapi_base</code> 静默授权获取 openid，再创建 JSAPI 订单并自动调起微信支付。AppID 必须同时是该认证服务号的 AppID，并在公众号后台配置「网页授权域名」。留空或授权失败时会回落为 Native 二维码（微信内可长按识别）。</div>
+        </div>
+      </div>
+      <div class="notice">
+        <strong>移动端自动拉起：</strong>手机浏览器自动使用微信 H5 支付（需在微信商户平台开通 H5 支付并配置 H5 域名），下单失败会自动回落为扫码；微信内浏览器按上面的公众号配置走 OAuth + JSAPI。<br>
+        <strong>回调地址由系统自动生成：</strong><span class="mono">{{path "/notify/wechat"}}/{渠道ID}</span>。请确保「系统设置 → 对外访问地址」是公网可访问的 HTTPS 地址。
+      </div>
+    </section>
+    {{end}}
+
+    {{if eq .Kind "alipay"}}
+    <section class="card form-card">
+      <div class="card-head"><div><h2>支付宝开放平台配置</h2><p>支持当面付扫码、电脑网站支付与手机网站支付（WAP 自动拉起支付宝）</p></div></div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="app_id">AppID <span class="req">*</span></label>
+          <input id="app_id" name="app_id" type="text" value="{{.AppID}}" placeholder="2021000000000000" required>
+        </div>
+        <div class="field">
+          <label for="alipay_gateway">开放平台网关 <span class="req">*</span></label>
+          <input id="alipay_gateway" name="alipay_gateway" type="text" value="{{.AlipayGateway}}" placeholder="https://openapi.alipay.com/gateway.do" required>
+          <div class="hint">生产环境填写官方网关；沙箱或代理可替换为对应网关地址。</div>
+        </div>
+        <div class="field">
+          <label for="alipay_mode">下单模式</label>
+          <select id="alipay_mode" name="alipay_mode">
+            <option value="auto" {{if eq .AlipayMode "auto"}}selected{{end}}>自动：电脑扫码 / 电脑网站支付，手机浏览器使用手机网站支付（WAP）</option>
+            <option value="precreate" {{if eq .AlipayMode "precreate"}}selected{{end}}>强制当面付扫码</option>
+            <option value="page" {{if eq .AlipayMode "page"}}selected{{end}}>强制电脑网站支付</option>
+            <option value="wap" {{if eq .AlipayMode "wap"}}selected{{end}}>强制手机网站支付（WAP）</option>
+          </select>
+          <div class="hint">自动模式下：电脑端先尝试当面付扫码，无权限回落电脑网站支付；手机 / 支付宝内浏览器使用 <code>alipay.trade.wap.pay</code> 自动拉起支付宝。微信内浏览器无法直接打开支付宝，收银台会提示到浏览器打开。</div>
+        </div>
+        <div class="field">
+          <span class="label-like">签名算法</span>
+          <div class="static-value">RSA2（SHA256WithRSA）</div>
+        </div>
+        <div class="field span-2">
+          <label for="private_key">应用私钥 <span class="req">{{if not .HasPrivateKey}}*{{end}}</span></label>
+          <textarea id="private_key" name="private_key" rows="5" spellcheck="false" placeholder="{{if .HasPrivateKey}}已配置，留空保持不变；如需更换请粘贴新的应用私钥{{else}}粘贴支付宝开放平台生成的应用私钥（PKCS#8 / PKCS#1 或纯 Base64）{{end}}">{{.PrivateKey}}</textarea>
+          <div class="hint">使用「支付宝密钥工具」生成的应用私钥，不是支付宝公钥。</div>
+        </div>
+        <div class="field span-2">
+          <label for="platform_public_key">支付宝公钥 <span class="req">{{if not .HasPlatformPublicKey}}*{{end}}</span></label>
+          <textarea id="platform_public_key" name="platform_public_key" rows="4" spellcheck="false" placeholder="{{if .HasPlatformPublicKey}}已配置，留空保持不变；如需更换请粘贴新的支付宝公钥{{else}}粘贴支付宝开放平台中的「支付宝公钥」（不是应用公钥）{{end}}">{{.PlatformPublicKey}}</textarea>
+          <div class="hint">用于异步通知和接口响应验签。</div>
+        </div>
+      </div>
+      <div class="notice">
+        <strong>移动端自动拉起：</strong>需要开放平台应用开通「手机网站支付」能力；手机浏览器打开收银台会自动跳转支付宝网关并唤起支付宝 App。<br>
+        <strong>回调与返回地址自动生成：</strong>异步通知 <span class="mono">{{path "/notify/alipay"}}/{渠道ID}</span>，同步返回 <span class="mono">{{path "/return/alipay"}}/{渠道ID}</span>。请确保对外访问地址为公网 HTTPS。
+      </div>
+    </section>
+    {{end}}
+
+    {{if eq .Kind "epay"}}
+    <section class="card form-card">
+      <div class="card-head"><div><h2>三方易支付平台配置</h2><p>标准彩虹易支付 MD5 协议（mapi.php / api.php）</p></div></div>
+      <div class="form-grid">
+        <div class="field span-2">
+          <label for="gateway_url">平台网关地址 <span class="req">*</span></label>
+          <input id="gateway_url" name="gateway_url" type="text" value="{{.GatewayURL}}" placeholder="https://pay.example.com" required>
+          <div class="hint">填写易支付平台首页地址即可，系统会自动拼接 <code>/mapi.php</code>、<code>/api.php</code>；带后缀粘贴也会自动去掉。</div>
+        </div>
+        <div class="field">
+          <label for="upstream_pid">上游商户 PID <span class="req">*</span></label>
+          <input id="upstream_pid" name="upstream_pid" type="text" value="{{.UpstreamPID}}" placeholder="1000" required>
+        </div>
+        <div class="field">
+          <label for="upstream_key">上游商户密钥 <span class="req">{{if not .HasUpstreamKey}}*{{end}}</span></label>
+          <input id="upstream_key" name="upstream_key" type="password" value="{{.UpstreamKey}}" placeholder="{{if .HasUpstreamKey}}已配置，留空保持不变{{else}}上游商户密钥{{end}}" autocomplete="new-password">
+          <div class="hint">仅保存在本机数据库中；上游回调验签与查单都会使用该密钥。</div>
+        </div>
+      </div>
+      <div class="notice">
+        <strong>回调地址自动生成：</strong>异步通知 <span class="mono">{{path "/notify/epay"}}/{渠道ID}</span>，同步返回 <span class="mono">{{path "/return/epay"}}/{渠道ID}</span>。系统下单时使用本平台订单号作为上游 <code>out_trade_no</code>，回调时验签并核对金额。
+      </div>
+    </section>
+    {{end}}
+
+    <div class="form-actions">
+      <button class="btn btn-primary btn-lg" type="submit">保存渠道配置</button>
+      <a class="btn btn-ghost btn-lg" href="{{path "/admin/channels"}}">取消</a>
+    </div>
+  </form>
+</div>
+{{end}}

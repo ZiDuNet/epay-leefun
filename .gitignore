@@ -1,0 +1,9 @@
+.env
+/data/
+/epay
+/epay-aggregator
+/epay-leefun
+*.test
+*.out
+*.log
+.DS_Store

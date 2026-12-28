@@ -1,0 +1,62 @@
+{{define "content"}}
+<div class="form-page narrow-form">
+  <div class="form-top">
+    <a class="back-link" href="{{path "/admin/rules"}}">‹ 返回商品名映射</a>
+    <div class="form-heading"><h2>{{.Title}}</h2></div>
+  </div>
+  <form method="post" action="{{path .Action}}" class="form-layout" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{.Base.CSRF}}">
+    <section class="card form-card">
+      <div class="card-head"><div><h2>规则内容</h2><p>命中第一条启用且范围匹配的规则</p></div></div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="label">备注名称</label>
+          <input id="label" name="label" type="text" value="{{.Label}}" maxlength="60" placeholder="例如：把 TUC1 显示为 AI 服务费">
+        </div>
+        <div class="field">
+          <label for="match_type">匹配方式 <span class="req">*</span></label>
+          <select id="match_type" name="match_type">
+            <option value="contains" {{if eq .MatchType "contains"}}selected{{end}}>包含（不区分大小写）</option>
+            <option value="exact" {{if eq .MatchType "exact"}}selected{{end}}>完全匹配</option>
+            <option value="regex" {{if eq .MatchType "regex"}}selected{{end}}>正则表达式</option>
+          </select>
+        </div>
+        <div class="field span-2">
+          <label for="source">匹配内容 <span class="req">*</span></label>
+          <input id="source" name="source" type="text" class="mono" value="{{.Source}}" maxlength="200" placeholder="例如 TUC1 或 ^TUC\\d+$" required>
+          <div class="hint">包含 / 完全匹配时填 <code>*</code> 表示匹配任意商品名，可作为某渠道的兜底命名规则。正则使用 Go RE2 语法并默认不区分大小写。</div>
+        </div>
+        <div class="field span-2">
+          <label for="target">目标商品名模板 <span class="req">*</span></label>
+          <input id="target" name="target" type="text" value="{{.Target}}" maxlength="120" placeholder="例如 AI 服务费 ¥{money}" required>
+          <div class="hint">占位符：<code>{name}</code> 原始商品名、<code>{money}</code> 订单金额、<code>{trade_no}</code> 平台单号。模板最多 120 个字符，最终会按渠道上限裁剪。</div>
+        </div>
+        <div class="field">
+          <label for="scope">生效范围 <span class="req">*</span></label>
+          <select id="scope" name="scope">
+            {{range .ScopeOptions}}
+            <option value="{{.Value}}" {{if eq $.Scope .Value}}selected{{end}}>{{.Label}}</option>
+            {{end}}
+          </select>
+          <div class="hint">可只对微信、支付宝或某一个具体渠道生效。</div>
+        </div>
+        <div class="field">
+          <label for="priority">优先级</label>
+          <input id="priority" name="priority" type="number" min="0" max="9999" value="{{.Priority}}" required>
+          <div class="hint">数字越小越先匹配，0 为最高优先级。</div>
+        </div>
+        <div class="field span-2">
+          <label class="check-label">
+            <input type="checkbox" name="enabled" value="1" {{if .Enabled}}checked{{end}}>
+            <span><strong>启用该规则</strong><small>停用后订单不会匹配此规则。</small></span>
+          </label>
+        </div>
+      </div>
+    </section>
+    <div class="form-actions">
+      <button class="btn btn-primary btn-lg" type="submit">保存映射规则</button>
+      <a class="btn btn-ghost btn-lg" href="{{path "/admin/rules"}}">取消</a>
+    </div>
+  </form>
+</div>
+{{end}}

@@ -1,0 +1,126 @@
+{{define "content"}}
+<section class="stats-grid">
+  <div class="card stat-card accent-blue">
+    <div class="stat-label">今日成交额</div>
+    <div class="stat-value">¥{{money .Stats.TodayPaidFen}}</div>
+    <div class="stat-meta">今日支付成功 {{.Stats.TodayPaid}} 笔</div>
+  </div>
+  <div class="card stat-card accent-indigo">
+    <div class="stat-label">今日订单</div>
+    <div class="stat-value">{{.Stats.TodayOrders}}<small>笔</small></div>
+    <div class="stat-meta">订单总额 ¥{{money .Stats.TodayAmountFen}}</div>
+  </div>
+  <div class="card stat-card accent-amber">
+    <div class="stat-label">待支付订单</div>
+    <div class="stat-value">{{.Stats.Pending}}<small>笔</small></div>
+    <div class="stat-meta">待收金额 ¥{{money .Stats.PendingAmountFen}}</div>
+  </div>
+  <div class="card stat-card accent-green">
+    <div class="stat-label">累计成交额</div>
+    <div class="stat-value">¥{{money .Stats.TotalPaidFen}}</div>
+    <div class="stat-meta">累计已支付 {{.Stats.TotalPaid}} 笔</div>
+  </div>
+</section>
+
+<section class="mini-stats">
+  <div class="card mini-stat"><span>累计订单</span><strong>{{.Stats.TotalOrders}}</strong></div>
+  <div class="card mini-stat"><span>支付成功率</span><strong>{{printf "%.1f" .Stats.SuccessRate}}%</strong></div>
+  <div class="card mini-stat"><span>今日关闭</span><strong>{{.Stats.TodayClosed}}</strong></div>
+  <div class="card mini-stat {{if gt .Stats.NotifyFailed 0}}warn{{end}}"><span>回调失败订单</span><strong>{{.Stats.NotifyFailed}}</strong></div>
+</section>
+
+<div class="two-col">
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2>近 7 天订单</h2>
+        <p>柱高表示订单总额，绿色部分为已支付金额</p>
+      </div>
+    </div>
+    <div class="trend-chart" role="img" aria-label="近 7 天订单金额趋势">
+      {{range .Trend}}
+      <div class="trend-col" title="{{.Date}}：订单 {{.Count}} 笔 / 已支付 {{.Paid}} 笔 / 总额 ¥{{money .TotalFen}} / 已付 ¥{{money .PaidFen}}">
+        <div class="trend-bar-area">
+          <div class="trend-bar total" style="height: {{.TotalHeight}}%">
+            <div class="trend-bar paid" style="height: {{if .TotalHeight}}{{percentOf .PaidHeight .TotalHeight}}{{else}}0{{end}}%"></div>
+          </div>
+        </div>
+        <div class="trend-amount">{{if .PaidFen}}¥{{money .PaidFen}}{{else}}—{{end}}</div>
+        <div class="trend-label">{{.Label}}</div>
+      </div>
+      {{end}}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2>支付渠道</h2>
+        <p>按优先级从小到大依次尝试，失败自动切换</p>
+      </div>
+      <a class="btn btn-ghost btn-sm" href="{{path "/admin/channels"}}">管理渠道</a>
+    </div>
+    {{if .Channels}}
+    <div class="channel-list">
+      {{range .Channels}}
+      <a class="channel-row" href="{{path "/admin/channels"}}/{{.ID}}/edit">
+        <div class="channel-main">
+          <span class="badge badge-kind-{{.Kind}}">{{.KindText}}</span>
+          <strong>{{.Name}}</strong>
+          <span class="muted">{{.PayTypesDisplay}}</span>
+        </div>
+        <div class="channel-side">
+          <span class="muted">优先级 {{.Priority}}</span>
+          <span class="badge {{if .Enabled}}badge-green{{else}}badge-gray{{end}}">{{if .Enabled}}启用{{else}}停用{{end}}</span>
+        </div>
+      </a>
+      {{end}}
+    </div>
+    {{else}}
+    <div class="empty-state">
+      <strong>还没有配置支付渠道</strong>
+      <p>添加微信支付、支付宝或三方易支付渠道后即可开始收款。</p>
+      <a class="btn btn-primary" href="{{path "/admin/channels"}}">配置渠道</a>
+    </div>
+    {{end}}
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>最近订单</h2>
+      <p>最新创建的 8 笔订单</p>
+    </div>
+    <a class="btn btn-ghost btn-sm" href="{{path "/admin/orders"}}">查看全部</a>
+  </div>
+  {{if .Recent}}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>创建时间</th><th>平台单号</th><th>商户单号</th><th>方式</th><th>渠道</th><th>金额</th><th>状态</th><th>回调</th></tr>
+      </thead>
+      <tbody>
+        {{range .Recent}}
+        <tr class="click-row" data-href="{{path "/admin/orders"}}/{{.TradeNo}}">
+          <td class="nowrap muted">{{fmtTime .CreatedAt}}</td>
+          <td class="mono"><a href="{{path "/admin/orders"}}/{{.TradeNo}}">{{.TradeNo}}</a></td>
+          <td class="mono">{{.OutTradeNo}}</td>
+          <td><span class="badge badge-{{.TypeClass}}">{{.TypeText}}</span></td>
+          <td>{{if .ChannelName}}{{.ChannelName}}{{else}}<span class="muted">未派单</span>{{end}}</td>
+          <td class="amount">¥{{.Money}}</td>
+          <td><span class="badge badge-{{.StatusClass}}">{{.StatusText}}</span></td>
+          <td><span class="badge badge-{{.NotifyClass}}">{{.NotifyText}}</span></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <div class="empty-state">
+    <strong>暂无订单</strong>
+    <p>商户通过易支付接口下单后，订单会显示在这里。</p>
+  </div>
+  {{end}}
+</section>
+{{end}}

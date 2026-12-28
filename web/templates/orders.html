@@ -1,0 +1,103 @@
+{{define "content"}}
+<section class="card">
+  <form method="get" action="{{path "/admin/orders"}}" class="filter-bar">
+    <div class="filter-field grow">
+      <label for="q">搜索</label>
+      <input id="q" type="text" name="q" value="{{.Q}}" placeholder="平台单号 / 商户单号 / 商品名 / 渠道单号 / 商户号">
+    </div>
+    <div class="filter-field">
+      <label for="f-status">状态</label>
+      <select id="f-status" name="status">
+        <option value="">全部状态</option>
+        <option value="pending" {{if eq .Status "pending"}}selected{{end}}>待支付</option>
+        <option value="paid" {{if eq .Status "paid"}}selected{{end}}>已支付</option>
+        <option value="closed" {{if eq .Status "closed"}}selected{{end}}>已关闭</option>
+      </select>
+    </div>
+    <div class="filter-field">
+      <label for="f-type">方式</label>
+      <select id="f-type" name="type">
+        <option value="">全部方式</option>
+        <option value="wxpay" {{if eq .Type "wxpay"}}selected{{end}}>微信支付</option>
+        <option value="alipay" {{if eq .Type "alipay"}}selected{{end}}>支付宝</option>
+        <option value="qqpay" {{if eq .Type "qqpay"}}selected{{end}}>QQ 钱包</option>
+      </select>
+    </div>
+    <div class="filter-field">
+      <label for="f-channel">渠道</label>
+      <select id="f-channel" name="channel_id">
+        <option value="">全部渠道</option>
+        {{range .Channels}}
+        <option value="{{.ID}}" {{if eq $.ChannelID .ID}}selected{{end}}>{{.Name}}</option>
+        {{end}}
+      </select>
+    </div>
+    <div class="filter-field narrow">
+      <label for="f-size">每页</label>
+      <select id="f-size" name="size">
+        <option value="20" {{if eq .Size 20}}selected{{end}}>20 条</option>
+        <option value="50" {{if eq .Size 50}}selected{{end}}>50 条</option>
+        <option value="100" {{if eq .Size 100}}selected{{end}}>100 条</option>
+      </select>
+    </div>
+    <div class="filter-actions">
+      <button class="btn btn-primary" type="submit">查询</button>
+      <a class="btn btn-ghost" href="{{path "/admin/orders"}}">重置</a>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>订单列表</h2>
+      <p>共 {{.Total}} 笔，第 {{.Page}} / {{.TotalPages}} 页</p>
+    </div>
+  </div>
+  {{if .Orders}}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>创建时间</th><th>平台单号</th><th>商户单号</th><th>方式</th><th>渠道</th>
+          <th>商品名（原 → 渠道）</th><th>金额</th><th>状态</th><th>回调</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Orders}}
+        <tr class="click-row" data-href="{{path "/admin/orders"}}/{{.TradeNo}}">
+          <td class="nowrap muted">{{fmtTime .CreatedAt}}</td>
+          <td class="mono nowrap"><a href="{{path "/admin/orders"}}/{{.TradeNo}}">{{.TradeNo}}</a></td>
+          <td class="mono"><div>{{.OutTradeNo}}</div><div class="subline">商户 {{.PID}}</div></td>
+          <td><span class="badge badge-{{.TypeClass}}">{{.TypeText}}</span></td>
+          <td>{{if .ChannelName}}{{.ChannelName}}{{else}}<span class="muted">—</span>{{end}}</td>
+          <td class="name-cell">
+            <div>{{.Name}}</div>
+            {{if and .ChannelNameUsed (ne .ChannelNameUsed .Name)}}<div class="subline">→ {{.ChannelNameUsed}}</div>{{end}}
+          </td>
+          <td class="amount nowrap">¥{{.Money}}</td>
+          <td><span class="badge badge-{{.StatusClass}}">{{.StatusText}}</span></td>
+          <td><span class="badge badge-{{.NotifyClass}}">{{.NotifyText}}</span></td>
+          <td class="nowrap"><a class="link" href="{{path "/admin/orders"}}/{{.TradeNo}}">详情</a></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{if gt .TotalPages 1}}
+  <nav class="pagination" aria-label="订单分页">
+    {{if .PrevURL}}<a class="btn btn-ghost btn-sm" href="{{.PrevURL}}">上一页</a>{{else}}<span class="btn btn-ghost btn-sm disabled">上一页</span>{{end}}
+    {{range .Links}}
+      <a class="page-link {{if .Active}}active{{end}}" href="{{.URL}}">{{.Page}}</a>
+    {{end}}
+    {{if .NextURL}}<a class="btn btn-ghost btn-sm" href="{{.NextURL}}">下一页</a>{{else}}<span class="btn btn-ghost btn-sm disabled">下一页</span>{{end}}
+  </nav>
+  {{end}}
+  {{else}}
+  <div class="empty-state">
+    <strong>没有符合条件的订单</strong>
+    <p>调整筛选条件后再试，或等待商户发起支付。</p>
+  </div>
+  {{end}}
+</section>
+{{end}}

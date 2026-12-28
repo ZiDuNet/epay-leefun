@@ -1,0 +1,230 @@
+{{define "cashier"}}<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>收银台 · ¥{{.Money}}</title>
+  <link rel="stylesheet" href="{{asset "cashier.css"}}">
+</head>
+<body>
+  <main class="cashier-wrap">
+    <section class="cashier-card">
+      <div class="cashier-head">
+        <div class="cashier-brand"><span class="brand-dot"></span>安全收银台</div>
+        <span class="channel-pill">{{.TypeText}}</span>
+      </div>
+
+      <div class="cashier-amount"><small>¥</small>{{.Money}}</div>
+      <div class="cashier-name">{{.Name}}</div>
+
+      {{if eq .Status "paid"}}
+      <div class="state-box">
+        <div class="state-icon success">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg>
+        </div>
+        <div class="state-title success-text">支付成功</div>
+        <div class="state-tip">{{if .AutoReturn}}已确认到账，正在返回商户…{{else}}已确认到账{{end}}</div>
+        {{if .ReturnURL}}<a class="btn-pay" id="returnBtn" href="{{.ReturnURL}}">返回商户</a>{{end}}
+        {{if and .AutoReturn .ReturnURL}}<a class="stay-link" href="?stay=1">留在本页</a>{{end}}
+      </div>
+      {{else if eq .Status "closed"}}
+      <div class="state-box">
+        <div class="state-icon muted">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+        </div>
+        <div class="state-title">订单已关闭</div>
+        <div class="state-tip">订单已超过有效期，未产生扣款。请返回商户重新发起支付。</div>
+        {{if .ReturnURL}}<a class="btn-pay btn-ghost" href="{{.ReturnURL}}">返回商户</a>{{end}}
+      </div>
+      {{else}}
+      <div class="pay-area">
+        {{if eq .Mode "jsapi"}}
+          {{if .ErrorText}}
+          <div class="alert-box">{{.ErrorText}}</div>
+          <button class="btn-pay btn-ghost" type="button" onclick="location.reload()">刷新重试</button>
+          {{else}}
+          <div class="wallet-pay">
+            <div class="wallet-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4.5 7.5h15A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5V9a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M3 10.5h18M16.5 14.5h1.5"/></svg>
+            </div>
+            <div class="pay-tip">正在调起微信支付…<br>若未弹出支付窗口，请点击下方按钮</div>
+            <button class="btn-pay" type="button" id="jsapiPayBtn">{{.PayButtonText}} ¥{{.Money}}</button>
+            <div class="alert-box" id="jsapiError" style="display:none"></div>
+          </div>
+          {{end}}
+        {{else if .QRDataURI}}
+        <div class="qr-frame"><img src="{{.QRDataURI}}" alt="支付二维码" width="228" height="228"></div>
+        <div class="pay-tip">
+          {{if eq .PayScene "wechat"}}请长按识别二维码<br>选择「识别图中二维码」支付 <b>¥{{.Money}}</b>
+          {{else if or (eq .PayScene "mobile") (eq .PayScene "alipay")}}请使用 <b>{{.TypeText}}</b> 扫一扫<br>或长按识别二维码支付 <b>¥{{.Money}}</b>
+          {{else}}请使用 <b>{{.TypeText}}</b> 扫一扫<br>支付 <b>¥{{.Money}}</b>{{end}}
+        </div>
+        {{else if .ImageURL}}
+        <div class="qr-frame"><img src="{{.ImageURL}}" alt="支付二维码" referrerpolicy="no-referrer"></div>
+        <div class="pay-tip">
+          {{if eq .PayScene "wechat"}}请长按识别二维码，支付 <b>¥{{.Money}}</b>
+          {{else}}请使用 <b>{{.TypeText}}</b> 扫码支付 <b>¥{{.Money}}</b>{{end}}
+        </div>
+        {{else if .PayURL}}
+        <div class="redirect-box">
+          {{if .WeChatAlipayHint}}
+          <div class="alert-box">微信内无法直接拉起支付宝。请点击右上角「···」选择「在浏览器打开」，再完成支付。</div>
+          {{else}}
+          <div class="pay-tip">{{if eq .Mode "h5"}}正在前往微信支付…{{else if eq .Mode "wap"}}正在前往支付宝…{{else}}即将前往收银台完成支付…{{end}}<br>若未自动跳转请点击下方按钮。</div>
+          {{end}}
+          <a class="btn-pay {{if or (eq .Mode "redirect") .WeChatAlipayHint}}btn-ghost{{end}}" id="payBtn" href="{{.PayURL}}">{{.PayButtonText}} ¥{{.Money}}</a>
+          {{if .WeChatAlipayHint}}<button class="btn-pay btn-ghost" type="button" id="copyLinkBtn" data-link="{{.PayURL}}">复制支付链接</button>{{end}}
+        </div>
+        {{else}}
+        <div class="alert-box">{{if .ErrorText}}{{.ErrorText}}{{else}}暂时无法获取支付信息，请稍后刷新重试。{{end}}</div>
+        <button class="btn-pay btn-ghost" type="button" onclick="location.reload()">刷新重试</button>
+        {{end}}
+        {{if and .ErrorText (or .QRDataURI .ImageURL .PayURL)}}<div class="alert-box">{{.ErrorText}}</div>{{end}}
+      </div>
+      {{end}}
+
+      <dl class="cashier-meta">
+        <div><dt>订单状态</dt><dd><span class="status-pill status-{{.Status}}">{{.StatusText}}</span></dd></div>
+        {{if eq .Status "pending"}}<div><dt>支付剩余</dt><dd id="countdown" data-expire="{{.ExpireAt}}">—</dd></div>{{end}}
+        <div><dt>订单金额</dt><dd>¥{{.Money}}</dd></div>
+        <div><dt>订单号</dt><dd class="mono">{{.TradeNo}}</dd></div>
+        <div><dt>创建时间</dt><dd>{{fmtTime .CreatedAt}}</dd></div>
+        {{if eq .Status "paid"}}<div><dt>支付时间</dt><dd>{{fmtTime .PaidAt}}</dd></div>{{end}}
+        {{if eq .Status "closed"}}<div><dt>关闭时间</dt><dd>{{fmtTime .ClosedAt}}</dd></div>{{end}}
+        <div><dt>支付方式</dt><dd>{{.TypeText}}</dd></div>
+      </dl>
+
+      {{if eq .Status "pending"}}
+      <div class="safe-note"><b>安全提示</b><span>本页面不会索要密码或短信验证码，付款完成后状态会自动更新。</span></div>
+      {{end}}
+      <div class="cashier-foot">请勿将本页面链接转发他人<br>如遇问题，请向商户提供订单号</div>
+    </section>
+  </main>
+  <script>
+  (function () {
+    var PAY = {{.PayJSON}};
+
+    function pad(n) { return String(n).padStart(2, '0'); }
+    function fmtTime(ts) {
+      if (!ts) return '—';
+      var d = new Date(ts * 1000);
+      return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    }
+
+    var countdown = document.getElementById('countdown');
+    if (countdown) {
+      var expireAt = Number(countdown.getAttribute('data-expire') || PAY.expire_at || 0);
+      var tick = function () {
+        var left = expireAt - Math.floor(Date.now() / 1000);
+        if (left <= 0) {
+          countdown.textContent = '已超时';
+          countdown.classList.add('warn');
+          return;
+        }
+        var m = Math.floor(left / 60), s = left % 60;
+        countdown.textContent = m + ' 分 ' + pad(s) + ' 秒';
+        if (m < 3) countdown.classList.add('warn');
+      };
+      tick();
+      setInterval(tick, 1000);
+    }
+
+    function once(key, fn) {
+      try {
+        if (sessionStorage.getItem(key)) return;
+        sessionStorage.setItem(key, '1');
+      } catch (e) {}
+      fn();
+    }
+
+    if (PAY.status === 'pending' && PAY.auto_redirect && PAY.pay_url) {
+      once('epay_redirect_' + PAY.trade_no, function () {
+        setTimeout(function () { window.location.href = PAY.pay_url; }, 650);
+      });
+    }
+
+    var jsapiInvoked = false;
+    function invokeJSAPI() {
+      if (!PAY.jsapi || typeof WeixinJSBridge === 'undefined' || jsapiInvoked) return;
+      jsapiInvoked = true;
+      WeixinJSBridge.invoke('getBrandWCPayRequest', PAY.jsapi, function (res) {
+        var msg = (res && res.err_msg) || '';
+        if (msg === 'get_brand_wcpay_request:ok') {
+          window.location.reload();
+          return;
+        }
+        jsapiInvoked = false;
+        if (msg === 'get_brand_wcpay_request:cancel') return;
+        var box = document.getElementById('jsapiError');
+        if (box) {
+          box.textContent = '微信支付未完成：' + msg + '，请点击按钮重试';
+          box.style.display = 'block';
+        }
+      });
+    }
+    function scheduleJSAPI() {
+      if (!PAY.auto_jsapi || !PAY.jsapi) return;
+      once('epay_jsapi_' + PAY.trade_no, function () {
+        var run = function () { if (typeof WeixinJSBridge !== 'undefined') invokeJSAPI(); };
+        if (typeof WeixinJSBridge !== 'undefined') {
+          setTimeout(run, 300);
+        } else {
+          document.addEventListener('WeixinJSBridgeReady', function () { setTimeout(run, 200); }, false);
+          setTimeout(run, 1200);
+        }
+      });
+    }
+    scheduleJSAPI();
+    var jsapiBtn = document.getElementById('jsapiPayBtn');
+    if (jsapiBtn) {
+      jsapiBtn.addEventListener('click', function () {
+        jsapiInvoked = false;
+        if (typeof WeixinJSBridge === 'undefined') {
+          var box = document.getElementById('jsapiError');
+          if (box) { box.textContent = '请在微信内打开本页面完成支付'; box.style.display = 'block'; }
+          return;
+        }
+        invokeJSAPI();
+      });
+    }
+    var copyBtn = document.getElementById('copyLinkBtn');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function () {
+        var link = copyBtn.getAttribute('data-link') || '';
+        if (navigator.clipboard && link) {
+          navigator.clipboard.writeText(link).then(function () {
+            copyBtn.textContent = '链接已复制，请到浏览器粘贴打开';
+          }).catch(function () {});
+        }
+      });
+    }
+
+    if (PAY.status === 'pending' && PAY.status_url) {
+      var tries = 0;
+      var poll = function () {
+        fetch(PAY.status_url, { cache: 'no-store' })
+          .then(function (r) { return r.json(); })
+          .then(function (j) {
+            if (j && (j.ok || j.status === 'closed' || j.status === 'missing')) {
+              window.location.reload();
+              return;
+            }
+            if (++tries < 900) setTimeout(poll, 2000);
+          })
+          .catch(function () {
+            if (++tries < 900) setTimeout(poll, 3000);
+          });
+      };
+      setTimeout(poll, 1500);
+    }
+
+    if (PAY.status === 'paid' && PAY.auto_return && PAY.return_url) {
+      once('epay_return_' + PAY.trade_no, function () {
+        setTimeout(function () { window.location.href = PAY.return_url; }, 1500);
+      });
+    }
+  })();
+  </script>
+</body>
+</html>{{end}}

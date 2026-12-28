@@ -1,0 +1,19 @@
+{{define "error"}}<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{{.Title}} · {{.SiteName}}</title>
+  <link rel="stylesheet" href="{{asset "admin.css"}}">
+</head>
+<body class="error-body">
+  <main class="error-wrap">
+    <div class="error-code">{{.Code}}</div>
+    <h1>{{.Title}}</h1>
+    <p>{{.Message}}</p>
+    {{if .BackHref}}<a class="btn btn-primary" href="{{.BackHref}}">{{.BackLabel}}</a>{{end}}
+    <div class="error-brand">{{.SiteName}} · © {{.Year}}</div>
+  </main>
+</body>
+</html>{{end}}

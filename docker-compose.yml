@@ -1,0 +1,19 @@
+services:
+  epay:
+    build: .
+    image: epay-aggregator:latest
+    container_name: epay-aggregator
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      LISTEN_ADDR: 0.0.0.0:9220
+      DATA_DIR: /data
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:9220:9220"
+    volumes:
+      - epay_data:/data
+
+volumes:
+  epay_data:

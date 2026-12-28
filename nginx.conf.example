@@ -1,0 +1,94 @@
+# ============================================================================
+# EPay 聚合支付网关 Nginx 示例
+#
+# 方式 A（推荐，同域名子路径）：PATH_PREFIX=/epay，BASE_URL=https://pay.example.com/epay
+#   location /epay/ { proxy_pass http://127.0.0.1:9220; }
+#   注意：proxy_pass 末尾【不要】加斜杠，这样 Nginx 会把 /epay/... 原样转发给 Go 服务。
+#
+# 方式 B（独立子域名，根路径）：PATH_PREFIX= 留空，BASE_URL=https://pay.example.com
+#   location / { proxy_pass http://127.0.0.1:9220; }
+#
+# 如果写成 proxy_pass http://127.0.0.1:9220/;（带斜杠），Nginx 会剥掉 /epay/ 前缀，
+# 此时 Go 服务的 PATH_PREFIX 也必须留空，否则会全部 404。
+# ============================================================================
+
+upstream epay_gateway {
+    server 127.0.0.1:9220;
+    keepalive 16;
+}
+
+# 建议：访问日志只记录 $uri，不记录含 key / 签名的查询串。
+log_format epay_safe '$remote_addr - $remote_user [$time_local] "$request_method $uri $server_protocol" '
+                     '$status $body_bytes_sent "$http_referer" "$http_user_agent" rt=$request_time';
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name pay.example.com;
+
+    ssl_certificate     /etc/nginx/ssl/pay.example.com.pem;
+    ssl_certificate_key /etc/nginx/ssl/pay.example.com.key;
+
+    client_max_body_size 2m;
+    access_log /var/log/nginx/epay.access.log epay_safe;
+    error_log  /var/log/nginx/epay.error.log;
+
+    # ---------- 方式 A：子路径 /epay/ ----------
+    location = /epay {
+        return 301 /epay/;
+    }
+
+    location /epay/ {
+        # 末尾不要加斜杠！保留 /epay 前缀给 Go 服务，PATH_PREFIX=/epay
+        proxy_pass http://epay_gateway;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 120s;
+        proxy_read_timeout 120s;
+
+        # 支付与后台响应均不应被缓存
+        proxy_buffering off;
+        proxy_no_cache 1;
+        proxy_cache_bypass 1;
+    }
+
+    # 方式 B（独立子域名）示例：注释掉上面的 location /epay/，改用下面这段，
+    # 并设置 PATH_PREFIX 为空。
+    #
+    # location / {
+    #     proxy_pass http://epay_gateway;
+    #     proxy_http_version 1.1;
+    #     proxy_set_header Connection "";
+    #     proxy_set_header Host $host;
+    #     proxy_set_header X-Real-IP $remote_addr;
+    #     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    #     proxy_set_header X-Forwarded-Proto $scheme;
+    #     proxy_connect_timeout 5s;
+    #     proxy_send_timeout 120s;
+    #     proxy_read_timeout 120s;
+    #     proxy_buffering off;
+    #     proxy_no_cache 1;
+    #     proxy_cache_bypass 1;
+    # }
+}
+
+# 可选：管理后台只允许内网 / 白名单 IP 访问。
+# 在对应 server 中增加：
+#
+# location /epay/admin/ {
+#     allow 10.0.0.0/8;
+#     allow 203.0.113.10;
+#     deny all;
+#     proxy_pass http://epay_gateway;
+#     proxy_http_version 1.1;
+#     proxy_set_header Connection "";
+#     proxy_set_header Host $host;
+#     proxy_set_header X-Real-IP $remote_addr;
+#     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+#     proxy_set_header X-Forwarded-Proto $scheme;
+# }
