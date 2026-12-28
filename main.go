@@ -15,6 +15,13 @@ import (
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
 	log.SetPrefix("")
+	envPath, envErr := loadRuntimeEnv()
+	if envErr != nil {
+		log.Fatalf("加载环境文件失败: %v", envErr)
+	}
+	if envPath != "" {
+		log.Printf("[env] 已加载环境文件：%s", envPath)
+	}
 	cfg, err := LoadConfig()
 	if err != nil {
 		log.Fatalf("加载配置失败: %v", err)

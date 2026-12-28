@@ -64,9 +64,10 @@ epay-aggregator :9220
 ```bash
 cp .env.example .env
 # 修改 .env 中的 ADMIN_PASSWORD、EPAY_KEY、BASE_URL、PATH_PREFIX
-set -a && . ./.env && set +a
 go run .
 ```
+
+程序启动时会自动读取当前目录的 `env.txt` / `.env`，也会查找可执行文件同目录的 `env.txt` / `.env`；已经存在的环境变量优先（可用 `EPAY_ENV_FILE` 指定文件）。因此也可以直接 `./epay-leefun`，无需先手工 `source` 配置文件。
 
 默认监听 `127.0.0.1:9220`。若 `.env.example` 保持 `PATH_PREFIX=/epay`，后台地址为：
 
@@ -448,6 +449,18 @@ PY
 
 数据库中的业务设置（由后台维护）：站点名称、对外访问地址、订单有效期（默认 30 分钟，1–1440）、自动关闭、最小金额（默认 0.01 元）、默认商品名（默认 `商品订单`）。
 
+### 环境文件自动加载
+
+启动时按以下顺序查找并加载第一个存在的环境文件：
+
+1. `EPAY_ENV_FILE` 指定的文件
+2. 当前工作目录的 `env.txt`
+3. 当前工作目录的 `.env`
+4. 可执行文件所在目录的 `env.txt`
+5. 可执行文件所在目录的 `.env`
+
+格式为简单 `KEY=VALUE`，支持 `#` 注释、`export KEY=VALUE` 和单/双引号包裹的值；进程 / systemd 中已经存在的环境变量不会被文件覆盖。部署时把 `env.txt` 放在二进制旁边即可，systemd 的 `EnvironmentFile` 可保留也可省略。
+
 ### `PATH_PREFIX` 与 `BASE_URL` 的配合
 
 | 部署方式 | Nginx | `PATH_PREFIX` | `BASE_URL` |
@@ -525,6 +538,7 @@ go vet ./...
 测试覆盖：
 
 - 易支付 MD5 签名已知向量、金额严格解析、支付方式归一、商品名映射（范围/优先级/包含/精确/正则/占位符/截断）、PBKDF2 已知向量。
+- 环境文件加载：注释、引号、export、已有环境变量优先与格式错误校验。
 - 微信支付 V3：Native / H5 / JSAPI 下单请求签名与请求体、查单、关单、回调 RSA 验签 + AES-GCM 解密、时间戳过期、平台公钥 ID 校验、JSAPI 调起参数签名、公众号 OAuth 换 openid、H5 与 JSAPI 失败回落 Native。
 - 支付宝：precreate / page / wap、请求签名与响应验签、查单、关单、auto 权限不足回落电脑网站支付、强制模式、手机场景自动 WAP、异步通知验签与 app_id 校验、篡改检测。
 - 移动端收银台：submit 延迟派单、按浏览器 User-Agent 识别场景、微信内 OAuth + JSAPI 端到端流程、H5 / WAP 自动跳转标记、微信内支付宝提示、微信内无公众号配置时回落长按二维码。
@@ -606,6 +620,7 @@ go vet ./...
 epay聚合/
 ├── main.go                    # 启动、后台任务、优雅退出
 ├── config.go                  # 环境变量配置、路径前缀
+├── env_file.go                # env.txt / .env 自动加载
 ├── models.go                  # 领域模型、订单状态、支付方式归一
 ├── scene.go                   # 付款场景识别（pc / mobile / wechat / alipay）
 ├── store.go                   # SQLite 结构、设置/商户/渠道/规则/订单/事件/统计
