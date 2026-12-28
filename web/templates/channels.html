@@ -5,9 +5,9 @@
     <p>订单按优先级从小到大依次派单，渠道失败会自动尝试下一个。关闭的渠道不会被新订单使用。</p>
   </div>
   <div class="action-group">
-    <a class="btn btn-primary" href="{{path "/admin/channels/new"}}?kind=wechat">+ 微信支付直连</a>
-    <a class="btn btn-primary" href="{{path "/admin/channels/new"}}?kind=alipay">+ 支付宝直连</a>
-    <a class="btn btn-primary" href="{{path "/admin/channels/new"}}?kind=epay">+ 三方易支付</a>
+    <a class="btn btn-soft-wechat" href="{{path "/admin/channels/new"}}?kind=wechat">+ 微信支付直连</a>
+    <a class="btn btn-soft-alipay" href="{{path "/admin/channels/new"}}?kind=alipay">+ 支付宝直连</a>
+    <a class="btn btn-soft-epay" href="{{path "/admin/channels/new"}}?kind=epay">+ 三方易支付</a>
   </div>
 </section>
 
@@ -58,9 +58,9 @@
     <strong>还没有支付渠道</strong>
     <p>至少配置一个渠道后，商户才能通过易支付接口成功下单。推荐先添加三方易支付测试，或直接配置微信 / 支付宝官方商户。</p>
     <div class="action-group center">
-      <a class="btn btn-primary" href="{{path "/admin/channels/new"}}?kind=wechat">添加微信支付</a>
-      <a class="btn btn-primary" href="{{path "/admin/channels/new"}}?kind=alipay">添加支付宝</a>
-      <a class="btn btn-primary" href="{{path "/admin/channels/new"}}?kind=epay">添加三方易支付</a>
+      <a class="btn btn-soft-wechat" href="{{path "/admin/channels/new"}}?kind=wechat">添加微信支付</a>
+      <a class="btn btn-soft-alipay" href="{{path "/admin/channels/new"}}?kind=alipay">添加支付宝</a>
+      <a class="btn btn-soft-epay" href="{{path "/admin/channels/new"}}?kind=epay">添加三方易支付</a>
     </div>
   </div>
 </section>

@@ -4,14 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
+  <meta name="color-scheme" content="light">
   <title>登录 · {{.SiteName}}</title>
+  <link rel="icon" href="{{asset "favicon.svg"}}" type="image/svg+xml">
   <link rel="stylesheet" href="{{asset "admin.css"}}">
 </head>
 <body class="login-body">
   <main class="login-wrap">
     <div class="login-card">
       <div class="login-brand">
-        <span class="brand-mark large">E</span>
+        <span class="brand-mark large" aria-hidden="true">E</span>
         <div>
           <strong>EPay 聚合支付</strong>
           <small>管理后台</small>
@@ -19,7 +21,7 @@
       </div>
       <h1>登录控制台</h1>
       <p class="login-sub">管理支付渠道、订单与商品名映射</p>
-      {{if .Error}}<div class="flash err" role="alert">{{.Error}}</div>{{end}}
+      {{if .Error}}<div class="flash err" role="alert"><span class="flash-text">{{.Error}}</span></div>{{end}}
       <form method="post" action="{{path "/admin/login"}}" class="login-form" autocomplete="off">
         <div class="field">
           <label for="username">管理员账号</label>
@@ -27,7 +29,10 @@
         </div>
         <div class="field">
           <label for="password">密码</label>
-          <input id="password" name="password" type="password" placeholder="请输入管理密码" required autocomplete="current-password">
+          <div class="password-wrap">
+            <input id="password" name="password" type="password" placeholder="请输入管理密码" required autocomplete="current-password">
+            <button class="password-toggle" type="button" data-toggle-password="1" aria-label="显示密码">显示</button>
+          </div>
         </div>
         <button class="btn btn-primary btn-block btn-lg" type="submit">登 录</button>
       </form>
@@ -35,5 +40,6 @@
     </div>
     <div class="login-foot">{{.SiteName}} · v{{.Version}} · © {{.Year}}</div>
   </main>
+  <script src="{{asset "admin.js"}}" defer></script>
 </body>
 </html>{{end}}

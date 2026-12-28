@@ -4,17 +4,30 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <title>收银台 · ¥{{.Money}}</title>
+  <title>安全收银台 · ¥{{.Money}} · LeeFun-Pay</title>
+  <link rel="icon" href="{{asset "favicon.svg"}}" type="image/svg+xml">
   <link rel="stylesheet" href="{{asset "cashier.css"}}">
 </head>
-<body>
+<body class="cashier-page theme-{{.PayTheme}}">
   <main class="cashier-wrap">
     <section class="cashier-card">
       <div class="cashier-head">
-        <div class="cashier-brand"><span class="brand-dot"></span>安全收银台</div>
+        <div class="cashier-logo">
+          <span class="cashier-logo-mark" aria-hidden="true">
+            {{if eq .PayTheme "wechat"}}
+            <svg viewBox="0 0 24 24"><path d="M9 4C5 4 2 7 2 10c0 2 1 4 3 5l-1 3 3-2c1 1 2 1 3 1 4 0 7-3 7-7S13 4 9 4Z"/><path d="M16 9c4 0 6 3 6 6 0 2-1 4-3 5l1 3-3-2c-1 1-2 1-3 1-3 0-5-2-5-5s3-8 7-8Z"/></svg>
+            {{else if eq .PayTheme "alipay"}}支
+            {{else if eq .PayTheme "qqpay"}}Q
+            {{else}}¥{{end}}
+          </span>
+          <span class="cashier-logo-text"><strong>LeeFun-Pay</strong><small>安全收银台</small></span>
+        </div>
         <span class="channel-pill">{{.TypeText}}</span>
       </div>
 
+      <div class="cashier-grid">
+      <div class="cashier-main">
+      <div class="cashier-amount-label">应付金额</div>
       <div class="cashier-amount"><small>¥</small>{{.Money}}</div>
       <div class="cashier-name">{{.Name}}</div>
 
@@ -84,6 +97,9 @@
       </div>
       {{end}}
 
+      </div>
+
+      <aside class="cashier-side">
       <dl class="cashier-meta">
         <div><dt>订单状态</dt><dd><span class="status-pill status-{{.Status}}">{{.StatusText}}</span></dd></div>
         {{if eq .Status "pending"}}<div><dt>支付剩余</dt><dd id="countdown" data-expire="{{.ExpireAt}}">—</dd></div>{{end}}
@@ -99,6 +115,8 @@
       <div class="safe-note"><b>安全提示</b><span>本页面不会索要密码或短信验证码，付款完成后状态会自动更新。</span></div>
       {{end}}
       <div class="cashier-foot">请勿将本页面链接转发他人<br>如遇问题，请向商户提供订单号</div>
+      </aside>
+      </div>
     </section>
   </main>
   <script>

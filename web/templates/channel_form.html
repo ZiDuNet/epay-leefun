@@ -13,11 +13,11 @@
     <input type="hidden" name="kind" value="{{.Kind}}">
 
     <section class="card form-card">
-      <div class="card-head"><div><h2>基础信息</h2><p>渠道名称用于后台识别与订单展示</p></div></div>
+      <div class="card-head"><div><h2>基础信息</h2><p>渠道名称用于后台识别与订单展示；优先级决定同方式多渠道的尝试顺序</p></div></div>
       <div class="form-grid">
         <div class="field span-2">
           <label for="name">渠道名称 <span class="req">*</span></label>
-          <input id="name" name="name" type="text" value="{{.Name}}" maxlength="60" placeholder="{{if eq .Kind "wechat"}}例如：微信支付 · 主商户{{else if eq .Kind "alipay"}}例如：支付宝 · 主商户{{else}}例如：彩虹易支付 · 主通道{{end}}" required autofocus>
+          <input id="name" name="name" type="text" value="{{.Name}}" maxlength="60" placeholder="{{if eq .Kind "wechat"}}例如：微信支付 · 主商户{{else if eq .Kind "alipay"}}例如：支付宝 · 主商户{{else}}例如：亿云易支付{{end}}" required autofocus>
         </div>
         <div class="field">
           <label for="priority">派单优先级</label>
@@ -30,22 +30,11 @@
             <span><strong>启用该渠道</strong><small>关闭后新订单不会派发到此渠道，已创建订单仍可接收回调。</small></span>
           </label>
         </div>
-        {{if eq .Kind "epay"}}
-        <div class="field span-2">
-          <label for="pay_types">支持的支付方式 <span class="req">*</span></label>
-          <input id="pay_types" name="pay_types" type="text" value="{{.PayTypes}}" placeholder="wxpay,alipay,qqpay" required>
-          <div class="hint">逗号分隔，直接透传给上游易支付平台的 type 参数；填写 <code>*</code> 表示全部方式。</div>
-        </div>
-        <div class="field span-2">
-          <label for="code">渠道编码（可选，用于区分多个三方平台的支付方式）</label>
-          <input id="code" name="code" type="text" class="mono" value="{{.Code}}" maxlength="32" placeholder="例如 yiyun">
-          <div class="hint">填写后，本渠道只接受 <code>渠道编码-支付方式</code> 形式，例如编码 <code>yiyun</code>、支付方式 <code>alipay,wxpay</code>，接入方必须传 <code>type=yiyun-alipay</code> 或 <code>type=yiyun-wxpay</code>；裸 <code>alipay</code> / <code>wxpay</code> 不会命中本渠道（留给直连渠道或未配置编码的旧渠道）。调用上游时会还原为 <code>alipay</code> / <code>wxpay</code>。留空则不要求前缀，按优先级路由。</div>
-        </div>
-        {{else}}
+        {{if ne .Kind "epay"}}
         <div class="field span-2">
           <label>支持的支付方式</label>
-          <input type="text" value="{{if eq .Kind "wechat"}}wxpay{{else}}alipay{{end}}" disabled>
-          <div class="hint">直连渠道的支付方式固定为 {{if eq .Kind "wechat"}}wxpay{{else}}alipay{{end}}。</div>
+          <input type="text" class="mono" value="{{if eq .Kind "wechat"}}wxpay{{else}}alipay{{end}}" disabled>
+          <div class="hint">直连渠道的支付方式固定为 <code>{{if eq .Kind "wechat"}}wxpay{{else}}alipay{{end}}</code>。</div>
         </div>
         {{end}}
       </div>
@@ -86,7 +75,10 @@
         </div>
         <div class="field">
           <label for="api_v3_key">APIv3 密钥 <span class="req">{{if not .HasAPIv3Key}}*{{end}}</span></label>
-          <input id="api_v3_key" name="api_v3_key" type="password" value="{{.APIv3Key}}" placeholder="{{if .HasAPIv3Key}}已配置，留空保持不变{{else}}32 位 APIv3 密钥{{end}}" autocomplete="new-password">
+          <div class="password-wrap">
+            <input id="api_v3_key" name="api_v3_key" type="password" value="{{.APIv3Key}}" placeholder="{{if .HasAPIv3Key}}已配置，留空保持不变{{else}}32 位 APIv3 密钥{{end}}" autocomplete="new-password">
+            <button class="password-toggle" type="button" data-toggle-password="1" aria-label="显示密钥">显示</button>
+          </div>
           <div class="hint">微信商户平台设置的 32 字节 APIv3 密钥，用于回调解密。</div>
         </div>
         <div class="field">
@@ -96,7 +88,10 @@
         </div>
         <div class="field span-2">
           <label for="mp_secret">公众号 AppSecret（可选，微信内 JSAPI 支付）</label>
-          <input id="mp_secret" name="mp_secret" type="password" value="{{.MPSecret}}" placeholder="{{if .HasMPSecret}}已配置，留空保持不变{{else}}认证服务号的 AppSecret；留空则微信内回落长按识别二维码{{end}}" autocomplete="new-password">
+          <div class="password-wrap">
+            <input id="mp_secret" name="mp_secret" type="password" value="{{.MPSecret}}" placeholder="{{if .HasMPSecret}}已配置，留空保持不变{{else}}认证服务号的 AppSecret；留空则微信内回落长按识别二维码{{end}}" autocomplete="new-password">
+            <button class="password-toggle" type="button" data-toggle-password="1" aria-label="显示密钥">显示</button>
+          </div>
           <div class="hint">填写后，微信内置浏览器打开收银台会先通过公众号 <code>snsapi_base</code> 静默授权获取 openid，再创建 JSAPI 订单并自动调起微信支付。AppID 必须同时是该认证服务号的 AppID，并在公众号后台配置「网页授权域名」。留空或授权失败时会回落为 Native 二维码（微信内可长按识别）。</div>
         </div>
       </div>
@@ -120,7 +115,7 @@
           <input id="alipay_gateway" name="alipay_gateway" type="text" value="{{.AlipayGateway}}" placeholder="https://openapi.alipay.com/gateway.do" required>
           <div class="hint">生产环境填写官方网关；沙箱或代理可替换为对应网关地址。</div>
         </div>
-        <div class="field">
+        <div class="field span-2">
           <label for="alipay_mode">下单模式</label>
           <select id="alipay_mode" name="alipay_mode">
             <option value="auto" {{if eq .AlipayMode "auto"}}selected{{end}}>自动：电脑扫码 / 电脑网站支付，手机浏览器使用手机网站支付（WAP）</option>
@@ -130,7 +125,7 @@
           </select>
           <div class="hint">自动模式下：电脑端先尝试当面付扫码，无权限回落电脑网站支付；手机 / 支付宝内浏览器使用 <code>alipay.trade.wap.pay</code> 自动拉起支付宝。微信内浏览器无法直接打开支付宝，收银台会提示到浏览器打开。</div>
         </div>
-        <div class="field">
+        <div class="field span-2">
           <span class="label-like">签名算法</span>
           <div class="static-value">RSA2（SHA256WithRSA）</div>
         </div>
@@ -167,8 +162,21 @@
         </div>
         <div class="field">
           <label for="upstream_key">上游商户密钥 <span class="req">{{if not .HasUpstreamKey}}*{{end}}</span></label>
-          <input id="upstream_key" name="upstream_key" type="password" value="{{.UpstreamKey}}" placeholder="{{if .HasUpstreamKey}}已配置，留空保持不变{{else}}上游商户密钥{{end}}" autocomplete="new-password">
+          <div class="password-wrap">
+            <input id="upstream_key" name="upstream_key" type="password" value="{{.UpstreamKey}}" placeholder="{{if .HasUpstreamKey}}已配置，留空保持不变{{else}}上游商户密钥{{end}}" autocomplete="new-password">
+            <button class="password-toggle" type="button" data-toggle-password="1" aria-label="显示密钥">显示</button>
+          </div>
           <div class="hint">仅保存在本机数据库中；上游回调验签与查单都会使用该密钥。</div>
+        </div>
+        <div class="field">
+          <label for="pay_types">支持的支付方式 <span class="req">*</span></label>
+          <input id="pay_types" name="pay_types" type="text" class="mono" value="{{.PayTypes}}" placeholder="wxpay,alipay,qqpay" required>
+          <div class="hint">逗号分隔，透传给上游易支付平台的 type 参数；填写 <code>*</code> 表示全部方式。</div>
+        </div>
+        <div class="field">
+          <label for="code">渠道编码（可选）</label>
+          <input id="code" name="code" type="text" class="mono" value="{{.Code}}" maxlength="32" placeholder="例如 yiyun">
+          <div class="hint">填写后，本渠道只接受 <code>渠道编码-支付方式</code>，例如编码 <code>yiyun</code>、支付方式 <code>alipay,wxpay</code>，接入方必须传 <code>type=yiyun-alipay</code> 或 <code>type=yiyun-wxpay</code>；裸 <code>alipay</code> / <code>wxpay</code> 不会命中本渠道。调用上游时会还原为对应原生支付方式。留空则不要求前缀。</div>
         </div>
       </div>
       <div class="notice">
@@ -177,9 +185,10 @@
     </section>
     {{end}}
 
-    <div class="form-actions">
-      <button class="btn btn-primary btn-lg" type="submit">保存渠道配置</button>
+    <div class="form-savebar">
+      <span class="save-hint">{{if .IsEdit}}密钥类字段留空表示保持原值，仅修改需要变更的配置。{{else}}保存后即可在收银台派单；建议先测试一笔小额订单。{{end}}</span>
       <a class="btn btn-ghost btn-lg" href="{{path "/admin/channels"}}">取消</a>
+      <button class="btn btn-primary btn-lg" type="submit">保存渠道配置</button>
     </div>
   </form>
 </div>

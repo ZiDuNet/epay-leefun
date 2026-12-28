@@ -1,5 +1,5 @@
 :root {
-  --bg: #f2f5fa;
+  --bg: #f2f6fb;
   --card: #ffffff;
   --line: #e4e9f1;
   --text: #0f172a;
@@ -8,85 +8,217 @@
   --green: #16a34a;
   --green-dark: #15803d;
   --green-soft: #ecfdf3;
-  --blue: #2563eb;
   --amber: #b45309;
   --amber-soft: #fff7e8;
   --red: #b91c1c;
   --red-soft: #fef2f2;
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font: "MiSans", "HarmonyOS Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo, Consolas, monospace;
+
+  /* 支付品牌主题，默认蓝色 */
+  --pay-accent: #2563eb;
+  --pay-accent-dark: #1d4ed8;
+  --pay-accent-soft: #eef4ff;
+  --pay-border: #cfe0ff;
+  --pay-glow: rgba(37, 99, 235, .14);
+  --pay-bg-a: #f2f7ff;
+  --pay-bg-b: #eaf2ff;
+}
+
+body.theme-wechat {
+  --pay-accent: #07c160;
+  --pay-accent-dark: #06a854;
+  --pay-accent-soft: #e9faf1;
+  --pay-border: #c5ebd7;
+  --pay-glow: rgba(7, 193, 96, .15);
+  --pay-bg-a: #f1fbf6;
+  --pay-bg-b: #e7f8ef;
+}
+
+body.theme-alipay {
+  --pay-accent: #1677ff;
+  --pay-accent-dark: #0e63e6;
+  --pay-accent-soft: #eaf4ff;
+  --pay-border: #cce1ff;
+  --pay-glow: rgba(22, 119, 255, .16);
+  --pay-bg-a: #f1f7ff;
+  --pay-bg-b: #e8f3ff;
+}
+
+body.theme-qqpay {
+  --pay-accent: #12b7f5;
+  --pay-accent-dark: #0b9bd2;
+  --pay-accent-soft: #e8f8fe;
+  --pay-border: #c6eaf8;
+  --pay-glow: rgba(18, 183, 245, .16);
+  --pay-bg-a: #f0faff;
+  --pay-bg-b: #e6f6fd;
 }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body {
-  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 0 14px 36px;
   background:
-    radial-gradient(circle at 20% 0%, rgba(37, 99, 235, .07), transparent 32%),
-    radial-gradient(circle at 90% 100%, rgba(22, 163, 74, .06), transparent 34%),
-    var(--bg);
+    radial-gradient(900px 460px at 50% -10%, var(--pay-glow), transparent 65%),
+    radial-gradient(520px 380px at 100% 100%, var(--pay-glow), transparent 72%),
+    linear-gradient(180deg, var(--pay-bg-a), var(--pay-bg-b));
   color: var(--text);
   font: 15px/1.6 var(--font);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-.cashier-wrap { max-width: 452px; margin: 5vh auto 36px; padding: 0 14px; }
-.cashier-card {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  padding: 24px 22px 20px;
-  box-shadow: 0 18px 48px rgba(15, 23, 42, .08), 0 2px 6px rgba(15, 23, 42, .03);
+/* 顶部品牌栏：左上角 LeeFun-Pay */
+.cashier-topbar {
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 20px 4px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
-.cashier-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.cashier-brand { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
-.brand-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px rgba(22, 163, 74, .12); }
+.cashier-logo { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cashier-logo-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: linear-gradient(145deg, var(--pay-accent), var(--pay-accent-dark));
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0;
+  box-shadow: 0 8px 18px -6px var(--pay-accent), inset 0 1px 0 rgba(255, 255, 255, .22);
+  flex: none;
+}
+.cashier-logo-mark svg { width: 25px; height: 25px; fill: currentColor; }
+body.theme-wechat .cashier-logo-mark { background: linear-gradient(145deg, #24d77d, #07c160); }
+body.theme-alipay .cashier-logo-mark { background: linear-gradient(145deg, #4096ff, #1677ff); }
+body.theme-qqpay .cashier-logo-mark { background: linear-gradient(145deg, #3cc9fa, #12b7f5); }
+.cashier-logo-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.cashier-logo-text strong { font-size: 14.5px; font-weight: 750; letter-spacing: -.15px; color: var(--text); }
+.cashier-logo-text small { margin-top: 2px; font-size: 10.5px; color: var(--muted); }
+
 .channel-pill {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: #334155;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
-  padding: 3px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--pay-accent-dark);
+  background: rgba(255, 255, 255, .82);
+  border: 1px solid var(--pay-border);
+  padding: 5px 12px;
   border-radius: 999px;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px -4px var(--pay-glow);
+}
+.pay-method-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  flex: none;
+}
+.pay-method-icon.wechat { background: #07c160; }
+.pay-method-icon.wechat svg { width: 15px; height: 15px; fill: currentColor; }
+.pay-method-icon.alipay { background: #1677ff; font-size: 13px; }
+.pay-method-icon.qqpay { background: #12b7f5; }
+.pay-method-icon.default { background: var(--pay-accent); }
+
+.cashier-wrap { max-width: 460px; margin: 24px auto 28px; padding: 0 4px; }
+.cashier-card {
+  position: relative;
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid rgba(226, 232, 240, .9);
+  border-radius: 24px;
+  padding: 24px 22px 20px;
+  box-shadow:
+    0 26px 60px -24px rgba(15, 23, 42, .28),
+    0 8px 20px -12px var(--pay-glow),
+    0 1px 2px rgba(15, 23, 42, .04);
+}
+.cashier-card::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--pay-accent), var(--pay-accent-dark));
+}
+.cashier-card::after {
+  content: "";
+  position: absolute;
+  right: -80px; top: -110px;
+  width: 240px; height: 200px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--pay-glow), transparent 68%);
+  pointer-events: none;
+}
+.cashier-head { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 2px; }
+.cashier-brand { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.brand-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--pay-accent); box-shadow: 0 0 0 4px var(--pay-glow); }
+.cashier-secure {
+  font-size: 10.5px;
+  color: var(--pay-accent-dark);
+  background: var(--pay-accent-soft);
+  border: 1px solid var(--pay-border);
+  border-radius: 999px;
+  padding: 3px 8px;
   white-space: nowrap;
 }
 
-.cashier-amount { margin-top: 18px; font-size: 44px; font-weight: 780; letter-spacing: -1.5px; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.cashier-amount small { font-size: 21px; font-weight: 600; margin-right: 3px; color: var(--text); letter-spacing: 0; }
-.cashier-name { margin-top: 4px; color: var(--muted); font-size: 13.5px; word-break: break-word; }
+.cashier-amount-label { margin-top: 22px; font-size: 11.5px; color: var(--muted); letter-spacing: .02em; }
+.cashier-amount { margin-top: 3px; font-size: 46px; font-weight: 800; letter-spacing: -1.7px; line-height: 1.12; font-variant-numeric: tabular-nums; position: relative; z-index: 1; }
+.cashier-amount small { font-size: 21px; font-weight: 650; margin-right: 3px; color: var(--pay-accent-dark); letter-spacing: 0; }
+.cashier-name { margin-top: 5px; color: var(--muted); font-size: 13.5px; word-break: break-word; }
 
-.pay-area { margin-top: 18px; text-align: center; }
+.pay-area { position: relative; z-index: 1; margin-top: 20px; text-align: center; }
 .qr-frame {
   width: 244px;
   height: 244px;
   max-width: 100%;
   margin: 0 auto;
-  border: 1px solid var(--line);
-  border-radius: 16px;
+  border: 1px solid var(--pay-border);
+  border-radius: 18px;
   background: #fff;
   padding: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: inset 0 0 0 6px #fbfcfe;
+  box-shadow: inset 0 0 0 6px #fbfcfe, 0 10px 24px -16px var(--pay-glow);
 }
-.qr-frame img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 6px; }
-.pay-tip { margin-top: 12px; color: var(--muted); font-size: 13px; line-height: 1.7; }
-.pay-tip b { color: var(--text); }
-.redirect-box { padding: 6px 0 0; }
+.qr-frame img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 7px; }
+.pay-tip { margin-top: 13px; color: var(--muted); font-size: 13px; line-height: 1.75; }
+.pay-tip b { color: var(--pay-accent-dark); }
+.redirect-box { padding: 8px 0 0; }
 .redirect-box .btn-pay + .btn-pay { margin-top: 10px; }
 .wallet-pay { padding-top: 4px; }
 .wallet-icon {
-  width: 64px;
-  height: 64px;
-  border-radius: 18px;
+  width: 66px;
+  height: 66px;
+  border-radius: 20px;
   margin: 0 auto 12px;
-  background: #e8f8ee;
-  color: var(--green-dark);
+  background: var(--pay-accent-soft);
+  color: var(--pay-accent-dark);
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow: inset 0 0 0 1px var(--pay-border);
 }
 .wallet-icon svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .wallet-pay .btn-pay { margin-top: 14px; }
@@ -97,26 +229,33 @@ body {
   align-items: center;
   justify-content: center;
   width: 100%;
-  margin-top: 14px;
-  padding: 13px 16px;
+  margin-top: 16px;
+  padding: 14px 16px;
   border: 0;
-  border-radius: 12px;
-  background: var(--green);
+  border-radius: 13px;
+  background: var(--pay-accent);
   color: #fff;
-  font: 600 15.5px/1.4 var(--font);
+  font: 650 15.5px/1.4 var(--font);
+  letter-spacing: .01em;
   text-decoration: none;
   cursor: pointer;
-  transition: background .15s ease, transform .05s ease;
+  box-shadow: 0 12px 24px -12px var(--pay-accent);
+  transition: background .16s ease, box-shadow .16s ease, transform .08s ease;
 }
-.btn-pay:hover { background: var(--green-dark); color: #fff; }
-.btn-pay:active { transform: scale(.995); }
-.btn-pay.btn-ghost { background: #fff; color: var(--text); border: 1px solid var(--line); }
-.btn-pay.btn-ghost:hover { background: #f8fafc; border-color: #cbd5e1; }
+.btn-pay:hover { background: var(--pay-accent-dark); color: #fff; box-shadow: 0 16px 28px -12px var(--pay-accent); }
+.btn-pay:active { transform: translateY(1px) scale(.995); }
+.btn-pay.btn-ghost {
+  background: #fff;
+  color: var(--text);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+}
+.btn-pay.btn-ghost:hover { background: #f8fafc; border-color: #cbd5e1; box-shadow: 0 4px 10px -6px rgba(15, 23, 42, .2); }
 
 .alert-box {
   margin-top: 12px;
   padding: 11px 12px;
-  border-radius: 10px;
+  border-radius: 11px;
   background: var(--red-soft);
   border: 1px solid #fecaca;
   color: var(--red);
@@ -126,11 +265,11 @@ body {
   word-break: break-word;
 }
 
-.state-box { margin-top: 20px; text-align: center; }
+.state-box { position: relative; z-index: 1; margin-top: 22px; text-align: center; }
 .state-icon {
-  width: 66px;
-  height: 66px;
-  border-radius: 50%;
+  width: 68px;
+  height: 68px;
+  border-radius: 22px;
   margin: 4px auto 12px;
   display: flex;
   align-items: center;
@@ -139,13 +278,13 @@ body {
 .state-icon svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .state-icon.success { background: var(--green-soft); color: var(--green); }
 .state-icon.muted { background: #f1f5f9; color: #94a3b8; }
-.state-title { font-size: 19px; font-weight: 700; letter-spacing: -.2px; }
+.state-title { font-size: 20px; font-weight: 750; letter-spacing: -.2px; }
 .state-title.success-text { color: var(--green-dark); }
 .state-tip { margin-top: 4px; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .stay-link { display: inline-block; margin-top: 10px; font-size: 12px; color: var(--muted-light); text-decoration: underline; text-underline-offset: 3px; }
 .stay-link:hover { color: var(--muted); }
 
-.cashier-meta { margin-top: 20px; border-top: 1px solid var(--line); }
+.cashier-meta { position: relative; z-index: 1; margin-top: 22px; border-top: 1px solid var(--line); }
 .cashier-meta > div {
   display: flex;
   justify-content: space-between;
@@ -162,11 +301,13 @@ body {
 #countdown.warn { color: var(--amber); font-weight: 700; }
 
 .status-pill { display: inline-flex; align-items: center; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; }
-.status-pill.status-pending { background: var(--amber-soft); color: var(--amber); }
+.status-pill.status-pending { background: var(--pay-accent-soft); color: var(--pay-accent-dark); }
 .status-pill.status-paid { background: var(--green-soft); color: var(--green-dark); }
 .status-pill.status-closed { background: #f1f5f9; color: #64748b; }
 
 .safe-note {
+  position: relative;
+  z-index: 1;
   margin-top: 14px;
   display: flex;
   gap: 9px;
@@ -174,17 +315,52 @@ body {
   padding: 10px 11px;
   background: #f8fafc;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 11px;
   font-size: 11.5px;
   color: var(--muted);
-  line-height: 1.6;
+  line-height: 1.65;
 }
 .safe-note b { color: #475569; flex: none; font-weight: 600; }
-.cashier-foot { margin-top: 15px; text-align: center; color: var(--muted-light); font-size: 11.5px; line-height: 1.75; }
+.cashier-foot { margin-top: 16px; text-align: center; color: var(--muted-light); font-size: 11.5px; line-height: 1.75; }
+
+/* 电脑端左右布局：左侧金额与支付操作，右侧订单信息；手机端保持单列 */
+@media (min-width: 820px) {
+  .cashier-wrap { max-width: 880px; padding: 0 6px; margin-top: 32px; }
+  .cashier-card { padding: 28px 30px 26px; border-radius: 26px; }
+  .cashier-head { padding-bottom: 0; }
+  .cashier-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(280px, .95fr);
+    gap: 30px;
+    align-items: start;
+    margin-top: 22px;
+  }
+  .cashier-main { min-width: 0; }
+  .cashier-main .cashier-amount-label { margin-top: 0; }
+  .cashier-main .cashier-amount { font-size: 50px; }
+  .cashier-main .pay-area { margin-top: 22px; }
+  .cashier-side {
+    min-width: 0;
+    padding: 18px 20px;
+    border: 1px solid var(--pay-border);
+    border-radius: 18px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .72), var(--pay-accent-soft));
+  }
+  .cashier-side .cashier-meta { margin-top: 0; border-top: 0; }
+  .cashier-side .cashier-meta > div:last-child { border-bottom: 0; }
+  .cashier-side .safe-note { background: rgba(255, 255, 255, .72); border-color: var(--pay-border); }
+  .cashier-side .cashier-foot { margin-top: 14px; }
+}
 
 @media (max-width: 420px) {
-  .cashier-wrap { margin-top: 3vh; }
-  .cashier-card { padding: 20px 16px 18px; border-radius: 17px; }
-  .cashier-amount { font-size: 38px; }
-  .qr-frame { width: 220px; height: 220px; }
+  body { padding: 0 10px 26px; }
+  .cashier-wrap { padding: 0 2px; margin: 16px auto 20px; }
+  .cashier-card { padding: 21px 17px 18px; border-radius: 20px; }
+  .cashier-amount { font-size: 40px; }
+  .qr-frame { width: 222px; height: 222px; }
+  .channel-pill { font-size: 11.5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .001ms !important; animation-duration: .001ms !important; }
 }

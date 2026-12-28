@@ -3,6 +3,7 @@
   <a class="back-link" href="{{path "/admin/orders"}}">‹ 返回订单列表</a>
   <div class="detail-heading">
     <div>
+      <div class="stat-label">订单金额</div>
       <div class="detail-amount">¥{{.Order.Money}}</div>
       <div class="detail-sub">
         <span class="badge badge-{{.Order.StatusClass}}">{{.Order.StatusText}}</span>
@@ -48,9 +49,9 @@
   <section class="card">
     <div class="card-head"><div><h2>订单信息</h2><p>商户侧与商品信息</p></div></div>
     <dl class="kv-list">
-      <div><dt>平台单号</dt><dd class="mono">{{.Order.TradeNo}}</dd></div>
-      <div><dt>商户单号</dt><dd class="mono">{{.Order.OutTradeNo}}</dd></div>
-      <div><dt>商户</dt><dd>{{if .HasMerchant}}{{.Merchant.Name}}{{else}}未知商户{{end}} <span class="muted mono">（PID {{.Order.PID}}）</span></dd></div>
+      <div><dt>平台单号</dt><dd class="mono break">{{.Order.TradeNo}}<button class="copy-inline" type="button" data-copy="{{.Order.TradeNo}}" title="复制平台单号">复制</button></dd></div>
+      <div><dt>商户单号</dt><dd class="mono break">{{.Order.OutTradeNo}}<button class="copy-inline" type="button" data-copy="{{.Order.OutTradeNo}}" title="复制商户单号">复制</button></dd></div>
+      <div><dt>商户</dt><dd>{{if .HasMerchant}}{{.Merchant.Name}}{{else}}未知商户{{end}} <span class="muted mono">（PID {{.Order.PID}}）</span><button class="copy-inline" type="button" data-copy="{{.Order.PID}}" title="复制商户号">复制</button></dd></div>
       <div><dt>支付方式</dt><dd>{{.Order.TypeText}} <span class="muted mono">{{.Order.Type}}</span></dd></div>
       <div><dt>派单场景</dt><dd>{{.Order.SceneText}}</dd></div>
       <div><dt>订单金额</dt><dd>¥{{.Order.Money}}</dd></div>
@@ -70,7 +71,7 @@
     <div class="card-head"><div><h2>支付与回调</h2><p>渠道派单和商户通知状态</p></div></div>
     <dl class="kv-list">
       <div><dt>支付渠道</dt><dd>{{if .Order.ChannelName}}{{.Order.ChannelName}}{{else}}<span class="muted">未派单</span>{{end}}{{if .Order.ChannelKind}} <span class="muted">（{{kindText .Order.ChannelKind}}）</span>{{end}}</dd></div>
-      <div><dt>渠道单号</dt><dd class="mono">{{if .Order.UpstreamTradeNo}}{{.Order.UpstreamTradeNo}}{{else}}—{{end}}</dd></div>
+      <div><dt>渠道单号</dt><dd class="mono break">{{if .Order.UpstreamTradeNo}}{{.Order.UpstreamTradeNo}}<button class="copy-inline" type="button" data-copy="{{.Order.UpstreamTradeNo}}" title="复制渠道单号">复制</button>{{else}}—{{end}}</dd></div>
       <div><dt>支付模式</dt><dd>{{.Order.ModeText}}</dd></div>
       {{if .Order.PrepayID}}<div><dt>预支付 ID</dt><dd class="mono break">{{.Order.PrepayID}}</dd></div>{{end}}
       {{if .Order.OpenID}}<div><dt>微信 OpenID</dt><dd class="mono break">{{.Order.OpenID}}</dd></div>{{end}}
@@ -84,7 +85,7 @@
       {{if .Order.LastError}}<div><dt>最近派单错误</dt><dd class="error-text break">{{.Order.LastError}}</dd></div>{{end}}
       {{if .Order.CodeURL}}<div><dt>二维码内容</dt><dd class="break mono">{{.Order.CodeURL}}</dd></div>{{end}}
       {{if .Order.PayURL}}<div><dt>跳转地址</dt><dd class="break"><a href="{{.Order.PayURL}}" target="_blank" rel="noopener noreferrer nofollow">{{.Order.PayURL}}</a></dd></div>{{end}}
-      {{if .SignedReturnURL}}<div><dt>签名返回地址</dt><dd class="break"><a href="{{.SignedReturnURL}}" target="_blank" rel="noopener noreferrer nofollow">{{.SignedReturnURL}}</a></dd></div>{{end}}
+      {{if .SignedReturnURL}}<div><dt>签名返回地址</dt><dd class="break"><a href="{{.SignedReturnURL}}" target="_blank" rel="noopener noreferrer nofollow">{{.SignedReturnURL}}</a><button class="copy-inline" type="button" data-copy="{{.SignedReturnURL}}" title="复制签名返回地址">复制</button></dd></div>{{end}}
     </dl>
   </section>
 </div>

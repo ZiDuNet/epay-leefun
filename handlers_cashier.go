@@ -36,6 +36,7 @@ type cashierView struct {
 	AutoReturn       bool
 	PayScene         string
 	PayButtonText    string
+	PayTheme         string
 	WeChatAlipayHint bool
 	PayJSON          template.JS
 }
@@ -48,26 +49,35 @@ func makeQRDataURI(content string) (string, error) {
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(png), nil
 }
 
-// effectiveCashierDisplay 根据扫码场景决定三方易支付订单的展示方式。
-// 上游同时返回 qrcode 与 payurl 时：手机浏览器 / 支付宝内优先跳转 payurl 以拉起支付宝 App，
-// 电脑浏览器继续使用二维码；上游只返回其中一种时保持原样。
-func effectiveCashierDisplay(o *Order, scene string) (mode, codeURL, payURL string) {
+// effectiveCashierDisplay 决定三方易支付订单在收银台的展示方式。
+// 只要上游返回了 payurl，就统一跳转上游页面，不接管其二维码；
+// 历史订单即使之前按二维码模式派单，也会自动切换为跳转模式。
+func effectiveCashierDisplay(o *Order) (mode, codeURL, payURL string) {
 	mode, codeURL, payURL = o.Mode, o.CodeURL, o.PayURL
-	if o.ChannelKind != KindEpay || o.Status != StatusPending || PayTypeBase(o.Type) != "alipay" ||
-		codeURL == "" || payURL == "" {
-		return mode, codeURL, payURL
-	}
-	switch NormalizeScene(scene) {
-	case SceneMobile, SceneAlipay:
+	if o.ChannelKind == KindEpay && o.Status == StatusPending && strings.TrimSpace(payURL) != "" {
 		return ModeRedirect, codeURL, payURL
-	case ScenePC:
-		if isImageURL(codeURL) {
-			return ModeImage, codeURL, payURL
-		}
-		return ModeQRCode, codeURL, payURL
-	default:
-		return mode, codeURL, payURL
 	}
+	return mode, codeURL, payURL
+}
+
+// cashierDisplayName 返回收银台展示的商品名；订单尚未成功派单时也按商户映射规则预览渠道商品名。
+func (a *App) cashierDisplayName(ctx context.Context, o *Order, settings Settings) string {
+	if name := strings.TrimSpace(o.ChannelNameUsed); name != "" {
+		return name
+	}
+	rules, _ := a.store.ListNameRules(ctx)
+	channels, _ := a.channelsForType(ctx, o.Type)
+	kind, channelID := "", ""
+	if len(channels) > 0 {
+		kind, channelID = channels[0].Kind, channels[0].ID
+	}
+	if res := ResolveProductName(rules, o.PID, o.Name, kind, channelID, o.TradeNo, o.Money(), settings.DefaultOrderName); strings.TrimSpace(res.Name) != "" {
+		return res.Name
+	}
+	if name := strings.TrimSpace(o.Name); name != "" {
+		return name
+	}
+	return strings.TrimSpace(settings.DefaultOrderName)
 }
 
 func (a *App) handleCashier(w http.ResponseWriter, r *http.Request) {
@@ -104,11 +114,8 @@ func (a *App) handleCashier(w http.ResponseWriter, r *http.Request) {
 			o = fresh
 		}
 	}
-	displayName := strings.TrimSpace(o.ChannelNameUsed)
-	if displayName == "" {
-		displayName = o.Name
-	}
-	displayMode, displayCodeURL, displayPayURL := effectiveCashierDisplay(o, scene)
+	displayName := a.cashierDisplayName(ctx, o, settings)
+	displayMode, displayCodeURL, displayPayURL := effectiveCashierDisplay(o)
 	v := cashierView{
 		TradeNo:    o.TradeNo,
 		Money:      o.Money(),
@@ -125,6 +132,7 @@ func (a *App) handleCashier(w http.ResponseWriter, r *http.Request) {
 		ClosedAt:   o.ClosedAt,
 		ExpireAt:   o.ExpireAt,
 		PayScene:   scene,
+		PayTheme:   PayTheme(o.Type),
 	}
 	if o.Status == StatusPaid {
 		v.ReturnURL = a.SignedReturnURL(ctx, o)

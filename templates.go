@@ -2,9 +2,12 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"fmt"
 	"html/template"
+	"io/fs"
 	"log"
 	"net/http"
 	"strings"
@@ -38,9 +41,29 @@ type ErrorPageData struct {
 }
 
 func NewTemplates(cfg *Config) (*Templates, error) {
+	// 静态资源带内容哈希查询参数，二进制升级后浏览器不会继续使用旧的 CSS / JS。
+	assetVersions := map[string]string{}
+	if entries, err := fs.Glob(webFS, "web/static/*"); err == nil {
+		for _, entry := range entries {
+			data, readErr := fs.ReadFile(webFS, entry)
+			if readErr != nil {
+				continue
+			}
+			sum := sha256.Sum256(data)
+			assetVersions[strings.TrimPrefix(entry, "web/static/")] = hex.EncodeToString(sum[:6])
+		}
+	}
+	assetURL := func(name string) string {
+		clean := strings.TrimLeft(name, "/")
+		base := cfg.Path("/static/" + clean)
+		if v, ok := assetVersions[clean]; ok && v != "" {
+			return base + "?v=" + v
+		}
+		return base
+	}
 	funcs := template.FuncMap{
 		"path":       cfg.Path,
-		"asset":      func(name string) string { return cfg.Path("/static/" + strings.TrimLeft(name, "/")) },
+		"asset":      assetURL,
 		"fmtTime":    formatUnixTime,
 		"fmtDate":    func(ts int64) string { return formatUnixWithLayout(ts, "2006-01-02") },
 		"money":      FenToYuan,

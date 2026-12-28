@@ -67,8 +67,8 @@ func TestEpayUpstreamEndToEnd(t *testing.T) {
 	if resp.TradeNo == "" || resp.OutTradeNo != "ORDER-001" || resp.Money != "12.34" {
 		t.Fatalf("unexpected mapi response: %+v", resp)
 	}
-	if resp.QRCode != upstream.qr || resp.Mode != ModeQRCode {
-		t.Fatalf("unexpected qr response: %+v", resp)
+	if resp.QRCode != "" || resp.Mode != ModeRedirect {
+		t.Fatalf("upstream payurl should be used instead of QR: %+v", resp)
 	}
 	if resp.PayURL != gw.URL+"/pay/"+resp.TradeNo {
 		t.Fatalf("payurl = %q", resp.PayURL)
@@ -95,7 +95,9 @@ func TestEpayUpstreamEndToEnd(t *testing.T) {
 	if order.Status != StatusPending || order.ChannelID != "ch_up" || order.ChannelName != "上游一" {
 		t.Fatalf("unexpected order after dispatch: %+v", order)
 	}
-	if order.ChannelNameUsed != "AI 服务费 ¥12.34" || order.Mode != ModeQRCode || order.UpstreamTradeNo != "UP000001" {
+	wantUpstreamPayURL := upstream.server.URL + "/cashier/UP000001"
+	if order.ChannelNameUsed != "AI 服务费 ¥12.34" || order.Mode != ModeRedirect || order.UpstreamTradeNo != "UP000001" ||
+		order.PayURL != wantUpstreamPayURL || order.CodeURL != upstream.qr {
 		t.Fatalf("unexpected order dispatch fields: %+v", order)
 	}
 	if order.Name != "TUC1" || order.AmountFen != 1234 || order.NotifyURL != merchantNotify.notifyURL() {
@@ -107,10 +109,13 @@ func TestEpayUpstreamEndToEnd(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("cashier HTTP %d", status)
 	}
-	for _, want := range []string{"data:image/png;base64,", "AI 服务费 ¥12.34", "12.34", resp.TradeNo, "安全收银台"} {
+	for _, want := range []string{wantUpstreamPayURL, "AI 服务费 ¥12.34", "12.34", resp.TradeNo, "安全收银台", `"auto_redirect":true`, `"mode":"redirect"`} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("cashier page missing %q", want)
 		}
+	}
+	if strings.Contains(html, "data:image/png;base64,") {
+		t.Fatal("cashier should redirect to upstream page instead of rendering its QR code")
 	}
 	// 状态轮询：待支付
 	_, stBody, _ := httpGetBody(t, gw.URL+"/pay/"+resp.TradeNo+"/status")

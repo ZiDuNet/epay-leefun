@@ -342,9 +342,8 @@ PY
 - 如何区分同一三方平台的微信 / 支付宝：**不需要把渠道名称改成 `yiyun-alipay`**；保持渠道名随意，填写「渠道编码 = `yiyun`」、支持的支付方式 `wxpay,alipay` 即可。业务侧调用本网关时传 `type=yiyun-alipay` 或 `type=yiyun-wxpay`，网关只选择该渠道，调用上游 `mapi.php` 时仍发送原生 `type=alipay` / `type=wxpay`。订单的 `type`、通知与查询响应保留业务传入的 `yiyun-alipay`。配置编码后，裸 `alipay` / `wxpay` 不再路由到该渠道，会去匹配直连渠道或未配置编码的三方渠道；若没有匹配渠道，下单返回无可用渠道错误。
 - 下单：`POST {gateway}/mapi.php`，携带 `pid,type,out_trade_no,notify_url,return_url,name,money,clientip,device,sign,sign_type=MD5`；本地订单号作为上游 `out_trade_no`。`device` 按收银场景转成标准易支付约定的 `pc` / `mobile`，手机端由上游自行返回 H5 收银台或跳转链接。
 - 响应解析 `code=1` 与 `qrcode` / `payurl` / `trade_no`：
-  - `qrcode` 非空且看起来是图片 URL（`.png/.jpg/.jpeg/.gif/.webp/.bmp/.svg` 或 `data:image/`）时按图片展示（`mode=image`），否则作为二维码内容（`mode=qrcode`）；
-  - 否则使用 `payurl` 跳转（`mode=redirect`）。
-  - 当上游同时返回 `qrcode` 与 `payurl` 时：电脑端继续展示二维码（`order.CodeURL` 为二维码，同时保留 `payurl` 备用）；手机浏览器或支付宝内打开时优先跳转上游 `payurl`（`mode=redirect`、`qrcode` 为空），由上游收银台 / H5 页面自动拉起支付宝 App。`submit.php` 按收银台浏览器 UA 判断场景，`mapi.php` 按 `device` 判断；即使订单先在电脑端派单，手机打开同一收银台链接也会自动切换为跳转模式。
+  - 上游返回了 `payurl` 时，**统一使用 `payurl` 跳转**（`mode=redirect`、`qrcode` 为空），直接展示上游自己的收银台页面：电脑端由上游页面展示二维码，手机浏览器 / 支付宝内由上游页面拉起支付宝 App，不在本网关接管上游二维码。`submit.php` 按收银台浏览器 UA 判断场景，`mapi.php` 按 `device` 判断；旧版已按二维码模式派单的待支付订单，打开收银台时也会自动切换为跳转。
+  - 只有上游未返回 `payurl` 时才回退为二维码：`qrcode` 是图片 URL（`.png/.jpg/.jpeg/.gif/.webp/.bmp/.svg` 或 `data:image/`）时按图片展示（`mode=image`），否则按二维码内容展示（`mode=qrcode`）。订单详情中同时保留 `CodeURL` 与 `PayURL` 便于排查。
 - 异步通知：`{BASE_URL}/notify/epay/{渠道ID}`（GET/POST 均支持），严格使用上游密钥验签、核对 PID、订单号与金额；成功后返回 `success`。
 - 查单：`GET {gateway}/api.php?act=order&pid=...&key=<上游商户密钥>&out_trade_no=...`，用于巡检补单。查单请求携带商户密钥并通过 HTTPS 发出；部分易支付平台的响应签名规则与请求不一致，因此不强制校验响应 `sign`，查单返回的已支付状态会核对金额后用于补单。
 - 上游同步返回：`{BASE_URL}/return/epay/{渠道ID}` 读取 `out_trade_no` 跳回本地收银台。
@@ -362,10 +361,10 @@ PY
 
 | 付款人环境 | 微信直连 | 支付宝直连 | 三方易支付 |
 |---|---|---|---|
-| 电脑浏览器 | Native 扫码 | `auto`：precreate 扫码，无权限回落 page | 透传 `device=pc`，按上游返回展示二维码或跳转 |
-| 手机浏览器（Safari / Chrome 等） | 微信 H5 支付 `h5_url` 自动跳转；失败回落扫码 | `alipay.trade.wap.pay` 自动跳转拉起支付宝 | 透传 `device=mobile`；支付宝订单优先跳转上游 `payurl` 拉起支付宝 App，电脑端仍按二维码展示 |
+| 电脑浏览器 | Native 扫码 | `auto`：precreate 扫码，无权限回落 page | 透传 `device=pc`，优先跳转上游 `payurl` 展示上游收银台页面 |
+| 手机浏览器（Safari / Chrome 等） | 微信 H5 支付 `h5_url` 自动跳转；失败回落扫码 | `alipay.trade.wap.pay` 自动跳转拉起支付宝 | 透传 `device=mobile`；统一跳转上游 `payurl`，直接使用上游收银台页面（电脑端 / 手机端均由上游页面负责） |
 | 微信内置浏览器 | 配置公众号 AppSecret：OAuth + JSAPI 自动调起；否则长按识别二维码 | 无法直接拉起支付宝，收银台提示到浏览器打开 | 透传 `device=mobile`，按上游返回处理 |
-| 支付宝内置浏览器 | 使用 H5 下单；若无法拉起微信可改用其他方式 | WAP 支付 | 透传 `device=mobile`；支付宝订单优先跳转上游 `payurl` |
+| 支付宝内置浏览器 | 使用 H5 下单；若无法拉起微信可改用其他方式 | WAP 支付 | 透传 `device=mobile`；统一跳转上游 `payurl` |
 
 - 场景由下单入口决定：`submit.php` 延迟到收银台页面打开时读取浏览器 `User-Agent`；`mapi.php` 使用调用方传入的 `device`（缺省时参考请求 UA）。
 - 微信内 JSAPI 需要：微信支付商户平台的 AppID 与公众号 AppID 一致、公众号配置 `AppSecret`、公众号后台配置网页授权域名为 `BASE_URL` 的域名、对外访问地址为公网 HTTPS。
@@ -611,7 +610,7 @@ go vet ./...
 
 **三方易支付下单成功但没有二维码？**
 
-上游可能只返回了 `payurl`（`mode=redirect`），收银台会展示跳转按钮并自动跳转一次；如上游返回的是二维码图片 URL，会按图片展示。具体返回可在订单详情的二维码/跳转字段查看。
+上游返回 `payurl` 时（`mode=redirect`）收银台会自动跳转到上游页面一次（带 sessionStorage 防回环）；只有上游未返回 `payurl` 时才由本网关渲染二维码。具体返回可在订单详情的二维码/跳转字段查看。
 
 **手机端没有自动拉起微信 / 支付宝？**
 

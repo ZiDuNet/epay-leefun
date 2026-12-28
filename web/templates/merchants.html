@@ -20,15 +20,20 @@
 </section>
 
 <section class="card">
-  <div class="card-head"><div><h2>商户列表</h2><p>共 {{len .Merchants}} 个接入商户</p></div></div>
+  <div class="table-toolbar">
+    <div class="card-head"><div><h2>商户列表</h2><p>共 {{len .Merchants}} 个接入商户</p></div></div>
+    <div class="search-field">
+      <input type="text" data-table-search="#merchantsTable" placeholder="搜索商户名称、PID 或准入域名" aria-label="搜索商户">
+    </div>
+  </div>
   {{if .Merchants}}
   <div class="table-wrap">
-    <table class="data-table">
+    <table class="data-table" id="merchantsTable">
       <thead><tr><th>商户号 PID</th><th>商户名称</th><th>签名方式</th><th>商户密钥</th><th>准入域名</th><th>允许的支付方式</th><th>状态</th><th>更新时间</th><th class="right">操作</th></tr></thead>
       <tbody>
         {{range .Merchants}}
         <tr>
-          <td class="mono strong">{{.PID}}</td>
+          <td class="mono strong">{{.PID}}<button class="copy-inline" type="button" data-copy="{{.PID}}" title="复制商户号">复制</button></td>
           <td>{{.Name}}</td>
           <td><span class="badge {{if .IsRSA}}badge-blue{{else}}badge-gray{{end}}">{{if .IsRSA}}RSA{{else}}MD5{{end}}</span></td>
           <td class="mono muted">{{maskSecret .Secret}}</td>
@@ -52,6 +57,7 @@
       </tbody>
     </table>
   </div>
+  <div class="table-empty-filter" hidden data-filter-empty>没有匹配的商户，调整搜索关键词后再试。</div>
   {{else}}
   <div class="empty-state tall">
     <strong>还没有接入商户</strong>

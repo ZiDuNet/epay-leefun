@@ -166,18 +166,19 @@ func signedEpayParams(params map[string]string, key string) url.Values {
 
 // mockUpstream 模拟标准彩虹易支付平台。
 type mockUpstream struct {
-	t      *testing.T
-	pid    string
-	key    string
-	server *httptest.Server
-	mu     sync.Mutex
-	fail   bool
-	calls  int
-	last   map[string]string
-	qr     string
-	payURL string
-	seq    int
-	orders map[string]*mockUpstreamOrder
+	t              *testing.T
+	pid            string
+	key            string
+	server         *httptest.Server
+	mu             sync.Mutex
+	fail           bool
+	calls          int
+	last           map[string]string
+	qr             string
+	payURL         string
+	payURLDisabled bool
+	seq            int
+	orders         map[string]*mockUpstreamOrder
 }
 
 type mockUpstreamOrder struct {
@@ -209,6 +210,15 @@ func (m *mockUpstream) setQRPay(qr, payURL string) {
 	m.mu.Lock()
 	m.qr = qr
 	m.payURL = payURL
+	m.payURLDisabled = false
+	m.mu.Unlock()
+}
+
+func (m *mockUpstream) setQRCodeOnly(qr string) {
+	m.mu.Lock()
+	m.qr = qr
+	m.payURL = ""
+	m.payURLDisabled = true
 	m.mu.Unlock()
 }
 
@@ -257,13 +267,16 @@ func (m *mockUpstream) handleMapi(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := map[string]any{
 		"code": 1, "msg": "success", "trade_no": tradeNo,
-		"payurl": m.server.URL + "/cashier/" + tradeNo,
 	}
 	if m.qr != "" {
 		resp["qrcode"] = m.qr
 	}
-	if m.payURL != "" {
-		resp["payurl"] = m.payURL
+	if !m.payURLDisabled {
+		payURL := m.server.URL + "/cashier/" + tradeNo
+		if m.payURL != "" {
+			payURL = m.payURL
+		}
+		resp["payurl"] = payURL
 	}
 	_ = json.NewEncoder(w).Encode(resp)
 }

@@ -418,6 +418,20 @@ func PayTypeText(payType string) string {
 	}
 }
 
+// PayTheme 返回收银台使用的支付品牌主题：wechat / alipay / qqpay / default。
+func PayTheme(payType string) string {
+	switch PayTypeBase(payType) {
+	case "wxpay":
+		return "wechat"
+	case "alipay":
+		return "alipay"
+	case "qqpay":
+		return "qqpay"
+	default:
+		return "default"
+	}
+}
+
 // PayTypeBase 去掉渠道编码前缀后的基础支付方式，例如 yiyun-alipay -> alipay。
 func PayTypeBase(payType string) string {
 	t := strings.ToLower(strings.TrimSpace(payType))

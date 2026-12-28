@@ -629,7 +629,7 @@ INSERT INTO name_rules(label,source,match_type,target,scope,priority,enabled,cre
 	_ = store2.Close()
 }
 
-func TestUpstreamAlipayMobilePrefersPayURL(t *testing.T) {
+func TestUpstreamPrefersPayURLAcrossScenes(t *testing.T) {
 	app, store, ctx, _ := newTestApp(t, nil)
 	upstream := newMockUpstream(t, "5400", "mobile-ali-key")
 	saveTestChannel(t, store, Channel{
@@ -662,10 +662,13 @@ func TestUpstreamAlipayMobilePrefersPayURL(t *testing.T) {
 		t.Fatalf("unexpected mobile upstream order: %+v", order)
 	}
 
-	// 同一订单在电脑端打开：仍可用上游二维码。
+	// 同一订单在电脑端打开：同样直接跳转上游页面，由上游负责展示二维码。
 	_, pcHTML, _ := httpGetBody(t, loc)
-	if !strings.Contains(pcHTML, "data:image/png;base64,") || !strings.Contains(pcHTML, `"mode":"qrcode"`) {
-		t.Fatalf("pc cashier should keep upstream QR, html=%.800s", pcHTML)
+	if !strings.Contains(pcHTML, wantPayURL) || !strings.Contains(pcHTML, `"auto_redirect":true`) || !strings.Contains(pcHTML, `"mode":"redirect"`) {
+		t.Fatalf("pc cashier should redirect to upstream payurl too, html=%.800s", pcHTML)
+	}
+	if strings.Contains(pcHTML, "data:image/png;base64,") {
+		t.Fatal("pc cashier should not intercept upstream QR code")
 	}
 
 	// mapi + device=mobile 直接返回 redirect 模式，不再返回二维码。
@@ -686,4 +689,52 @@ func TestUpstreamAlipayMobilePrefersPayURL(t *testing.T) {
 	if order2.Mode != ModeRedirect || order2.PayScene != SceneAlipay {
 		t.Fatalf("unexpected alipay in-app order: %+v", order2)
 	}
+}
+
+func TestUpstreamQRCodeFallbackAndFailedDispatchMappedName(t *testing.T) {
+	t.Run("qr_only_when_no_payurl", func(t *testing.T) {
+		app, store, _, _ := newTestApp(t, nil)
+		upstream := newMockUpstream(t, "5500", "qr-only-key")
+		upstream.setQRCodeOnly("weixin://wxpay/bizpayurl?pr=ONLYQR")
+		saveTestChannel(t, store, Channel{
+			ID: "ch_qr_only", Name: "仅二维码上游", Kind: KindEpay, Enabled: true, Priority: 10,
+			PayTypes: "wxpay", Config: ChannelConfig{GatewayURL: upstream.server.URL, PID: "5500", Key: "qr-only-key"},
+		})
+		gw := httptest.NewServer(app.Handler())
+		t.Cleanup(gw.Close)
+		params := baseMapiParams("QR-ONLY-1", "wxpay", "商品", "1.00", "https://merchant.example/notify")
+		resp := callMapi(t, gw.URL, params, testMerchantSecret)
+		if resp.Code != 1 || resp.Mode != ModeQRCode || resp.QRCode != "weixin://wxpay/bizpayurl?pr=ONLYQR" {
+			t.Fatalf("expected qrcode fallback when upstream has no payurl: %+v", resp)
+		}
+		_, html, _ := httpGetBody(t, resp.PayURL)
+		if !strings.Contains(html, "data:image/png;base64,") || !strings.Contains(html, `"mode":"qrcode"`) {
+			t.Fatalf("cashier should render QR when upstream only returns qrcode, html=%.600s", html)
+		}
+	})
+
+	t.Run("mapped_name_preview_when_dispatch_fails", func(t *testing.T) {
+		app, store, _, _ := newTestApp(t, nil)
+		upstream := newMockUpstream(t, "5600", "fail-map-key")
+		upstream.setFail(true)
+		saveTestChannel(t, store, Channel{
+			ID: "ch_fail_map", Name: "失败上游", Kind: KindEpay, Enabled: true, Priority: 10,
+			PayTypes: "wxpay", Config: ChannelConfig{GatewayURL: upstream.server.URL, PID: "5600", Key: "fail-map-key"},
+		})
+		saveTestRule(t, store, NameRule{
+			Label: "TUC 后缀映射", Source: "TUC", MatchType: "contains", Target: "AI服务-{rest}",
+			Scope: "all", Priority: 10, Enabled: true,
+		})
+		gw := httptest.NewServer(app.Handler())
+		t.Cleanup(gw.Close)
+		params := baseMapiParams("FAIL-MAP-1", "wxpay", "TUC1", "1.00", "https://merchant.example/notify")
+		resp := callMapi(t, gw.URL, params, testMerchantSecret)
+		if resp.Code != 1 {
+			t.Fatalf("order should still be created on dispatch failure: %+v", resp)
+		}
+		_, html, _ := httpGetBody(t, resp.PayURL)
+		if !strings.Contains(html, "AI服务-1") {
+			t.Fatalf("cashier should preview mapped name even when dispatch failed, html=%.800s", html)
+		}
+	})
 }
