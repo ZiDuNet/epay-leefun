@@ -54,7 +54,7 @@
       <div class="pay-area">
         {{if eq .Mode "jsapi"}}
           {{if .ErrorText}}
-          <div class="alert-box">{{.ErrorText}}</div>
+          <div class="alert-box" role="alert">{{.ErrorText}}</div>
           <button class="btn-pay btn-ghost" type="button" onclick="location.reload()">刷新重试</button>
           {{else}}
           <div class="wallet-pay">
@@ -90,10 +90,10 @@
           {{if .WeChatAlipayHint}}<button class="btn-pay btn-ghost" type="button" id="copyLinkBtn" data-link="{{.PayURL}}">复制支付链接</button>{{end}}
         </div>
         {{else}}
-        <div class="alert-box">{{if .ErrorText}}{{.ErrorText}}{{else}}暂时无法获取支付信息，请稍后刷新重试。{{end}}</div>
+        <div class="alert-box" role="alert">{{if .ErrorText}}{{.ErrorText}}{{else}}支付渠道异常，请更换渠道或联系客服{{end}}</div>
         <button class="btn-pay btn-ghost" type="button" onclick="location.reload()">刷新重试</button>
         {{end}}
-        {{if and .ErrorText (or .QRDataURI .ImageURL .PayURL)}}<div class="alert-box">{{.ErrorText}}</div>{{end}}
+        {{if and .ErrorText (or .QRDataURI .ImageURL .PayURL)}}<div class="alert-box" role="alert">{{.ErrorText}}</div>{{end}}
       </div>
       {{end}}
 

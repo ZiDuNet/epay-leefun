@@ -41,6 +41,8 @@ type cashierView struct {
 	PayJSON          template.JS
 }
 
+const cashierChannelErrorMessage = "支付渠道异常，请更换渠道或联系客服"
+
 func makeQRDataURI(content string) (string, error) {
 	png, err := qrcode.Encode(content, qrcode.Medium, 256)
 	if err != nil {
@@ -144,30 +146,28 @@ func (a *App) handleCashier(w http.ResponseWriter, r *http.Request) {
 		switch displayMode {
 		case ModeQRCode:
 			if displayCodeURL == "" {
-				v.ErrorText = "支付二维码尚未生成，请刷新重试。"
+				v.ErrorText = cashierChannelErrorMessage
 			} else if uri, qerr := makeQRDataURI(displayCodeURL); qerr != nil {
-				v.ErrorText = "支付二维码生成失败，请刷新重试。"
+				v.ErrorText = cashierChannelErrorMessage
 			} else {
 				v.QRDataURI = template.URL(uri)
 			}
 		case ModeImage:
 			v.ImageURL = displayCodeURL
 			if v.ImageURL == "" {
-				v.ErrorText = "支付二维码图片缺失，请刷新重试。"
+				v.ErrorText = cashierChannelErrorMessage
 			}
 		case ModeRedirect, ModePage, ModeH5, ModeWap:
 			if displayPayURL == "" {
-				v.ErrorText = "支付跳转地址缺失，请刷新重试。"
+				v.ErrorText = cashierChannelErrorMessage
 			}
 		case ModeJSAPI:
 			if strings.TrimSpace(o.PrepayID) == "" {
-				v.ErrorText = "微信支付参数缺失，请刷新重试。"
+				v.ErrorText = cashierChannelErrorMessage
 			}
 		default:
-			v.ErrorText = strings.TrimSpace(o.LastError)
-			if v.ErrorText == "" {
-				v.ErrorText = "暂时无法获取支付信息，请稍后刷新重试。"
-			}
+			// 上游/渠道的原始错误只记录在订单和后台日志中，收银台仅展示统一的友好提示。
+			v.ErrorText = cashierChannelErrorMessage
 		}
 	}
 	switch displayMode {
@@ -198,9 +198,9 @@ func (a *App) handleCashier(w http.ResponseWriter, r *http.Request) {
 	if o.Status == StatusPending && displayMode == ModeJSAPI && v.ErrorText == "" {
 		ch, cerr := a.store.GetChannel(ctx, o.ChannelID)
 		if cerr != nil || ch.Kind != KindWechat {
-			v.ErrorText = "微信支付渠道配置不可用，请刷新重试。"
+			v.ErrorText = cashierChannelErrorMessage
 		} else if params, perr := buildWechatJSAPIParams(ch.Config, o.PrepayID); perr != nil {
-			v.ErrorText = "生成微信支付参数失败：" + cleanProviderMessage(perr.Error())
+			v.ErrorText = cashierChannelErrorMessage
 		} else {
 			jsapiParams = params
 		}

@@ -736,5 +736,11 @@ func TestUpstreamQRCodeFallbackAndFailedDispatchMappedName(t *testing.T) {
 		if !strings.Contains(html, "AI服务-1") {
 			t.Fatalf("cashier should preview mapped name even when dispatch failed, html=%.800s", html)
 		}
+		if !strings.Contains(html, "支付渠道异常，请更换渠道或联系客服") {
+			t.Fatalf("cashier should show friendly channel error message, html=%.800s", html)
+		}
+		if strings.Contains(html, "模拟上游不可用") || strings.Contains(html, "上游下单失败") {
+			t.Fatalf("cashier must not expose raw provider error, html=%.800s", html)
+		}
 	})
 }
