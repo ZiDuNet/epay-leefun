@@ -15,7 +15,7 @@
 - **三类可配置渠道**
   - 微信支付 V3 直连：电脑 Native 扫码、手机浏览器 H5 支付、微信内公众号 OAuth + JSAPI 支付；回调验签 + AES-GCM 解密、主动查单、关单。
   - 支付宝直连：当面付扫码（precreate）、电脑网站支付（page）与手机网站支付（wap），手机浏览器自动拉起支付宝；`auto` 模式按付款场景选择，权限不足时自动回落；请求 RSA2 签名、响应与异步通知验签、查单、关单。
-  - 其它三方易支付平台：标准 `mapi.php` / `api.php` + MD5 签名；异步回调严格验签并核对金额。可为渠道设置唯一「渠道编码」（如 `yiyun`），对外用 `type=yiyun-alipay` / `type=yiyun-wxpay` 指定该平台的支付方式，调用上游时自动还原为 `alipay` / `wxpay`。
+  - 其它三方易支付平台：标准 `mapi.php` / `api.php` + MD5 签名；异步回调严格验签并核对金额。可为渠道设置唯一「渠道编码」（如 `yiyun`），对外必须用 `type=yiyun-alipay` / `type=yiyun-wxpay` 指定该平台的支付方式，调用上游时自动还原为 `alipay` / `wxpay`；裸 `wxpay` / `alipay` 不会命中配置了编码的三方渠道。
 - **移动端自动拉起**：收银台按付款人浏览器自动识别 `pc / mobile / wechat / alipay` 场景；手机浏览器自动走微信 H5 或支付宝 WAP，微信内浏览器配置公众号 AppSecret 后走 OAuth + JSAPI 自动调起微信支付；失败自动回落二维码或长按识别。
 - **智能路由与失败切换**：同一支付方式可配置多个渠道，按优先级从小到大依次尝试；渠道下单失败自动切到下一个渠道。
 - **商品名映射（按商户隔离）**：规则必须归属某个商户，只对该商户订单生效；支持包含、完全匹配、正则、占位符、`{rest}`/正则捕获组保留数字后缀、兜底规则，并带在线测试。
@@ -152,7 +152,7 @@ def epay_sign(params: dict[str, str], key: str) -> str:
 | 参数 | 必填 | 说明 |
 |---|---|---|
 | `pid` | 是 | 后台分配的商户号 |
-| `type` | 是 | 支付方式。`wxpay` / `wechat` / `wx` 归一为 `wxpay`；`alipay` / `ali` 归一为 `alipay`；其余小写 `[a-z0-9_-]` 透传给支持该方式的三方易支付渠道；若三方渠道配置了渠道编码（如 `yiyun`），可用 `yiyun-alipay` / `yiyun-wxpay` 精确指定该渠道 |
+| `type` | 是 | 支付方式。`wxpay` / `wechat` / `wx` 归一为 `wxpay`；`alipay` / `ali` 归一为 `alipay`；其余小写 `[a-z0-9_-]` 透传给支持该方式的三方易支付渠道。若三方渠道配置了渠道编码（如 `yiyun`），**必须**使用 `yiyun-alipay` / `yiyun-wxpay` 才能命中该渠道；裸 `wxpay` / `alipay` 只会匹配直连渠道或未配置编码的三方渠道 |
 | `out_trade_no` | 是 | 商户订单号，最长 64 字符，不能包含空白/控制字符 |
 | `name` | 否 | 商品名；为空时使用「默认商品名」，再按映射规则处理 |
 | `money` | 是 | 金额（元），最多 2 位小数，必须大于 0 且不低于后台最小金额 |
@@ -337,9 +337,9 @@ PY
 | 上游商户 PID | 上游平台分配的商户号 |
 | 上游商户密钥 | 上游平台分配的 MD5 密钥 |
 | 支持的支付方式 | 逗号分隔，如 `wxpay,alipay,qqpay`；`*` 表示全部透传 |
-| 渠道编码（可选） | 唯一编码，如 `yiyun`。配置后，本网关额外接受 `yiyun-alipay` / `yiyun-wxpay` 等外部 `type`，并自动还原为上游的 `alipay` / `wxpay`；不传前缀仍按优先级路由 |
+| 渠道编码（可选） | 唯一编码，如 `yiyun`。配置后，本渠道**只接受** `yiyun-alipay` / `yiyun-wxpay` 等带编码前缀的 `type`，调用上游时自动还原为 `alipay` / `wxpay`；裸 `alipay` / `wxpay` 不会命中本渠道。留空时沿用旧行为，按优先级匹配裸支付方式 |
 
-- 如何区分同一三方平台的微信 / 支付宝：**不需要把渠道名称改成 `yiyun-alipay`**；保持渠道名随意，填写「渠道编码 = `yiyun`」、支持的支付方式 `wxpay,alipay` 即可。业务侧调用本网关时传 `type=yiyun-alipay` 或 `type=yiyun-wxpay`，网关只选择该渠道，调用上游 `mapi.php` 时仍发送原生 `type=alipay` / `type=wxpay`。订单的 `type`、通知与查询响应保留业务传入的 `yiyun-alipay`。若业务侧仍传原生 `alipay` / `wxpay`，则按优先级在所有支持该方式的渠道中选择。
+- 如何区分同一三方平台的微信 / 支付宝：**不需要把渠道名称改成 `yiyun-alipay`**；保持渠道名随意，填写「渠道编码 = `yiyun`」、支持的支付方式 `wxpay,alipay` 即可。业务侧调用本网关时传 `type=yiyun-alipay` 或 `type=yiyun-wxpay`，网关只选择该渠道，调用上游 `mapi.php` 时仍发送原生 `type=alipay` / `type=wxpay`。订单的 `type`、通知与查询响应保留业务传入的 `yiyun-alipay`。配置编码后，裸 `alipay` / `wxpay` 不再路由到该渠道，会去匹配直连渠道或未配置编码的三方渠道；若没有匹配渠道，下单返回无可用渠道错误。
 - 下单：`POST {gateway}/mapi.php`，携带 `pid,type,out_trade_no,notify_url,return_url,name,money,clientip,device,sign,sign_type=MD5`；本地订单号作为上游 `out_trade_no`。`device` 按收银场景转成标准易支付约定的 `pc` / `mobile`，手机端由上游自行返回 H5 收银台或跳转链接。
 - 响应解析 `code=1` 与 `qrcode` / `payurl` / `trade_no`：
   - `qrcode` 非空且看起来是图片 URL（`.png/.jpg/.jpeg/.gif/.webp/.bmp/.svg` 或 `data:image/`）时按图片展示（`mode=image`），否则作为二维码内容（`mode=qrcode`）；

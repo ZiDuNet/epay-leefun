@@ -513,9 +513,12 @@ func TestUpstreamChannelAliasEndToEnd(t *testing.T) {
 	if upstream.callCount() != 1 {
 		t.Fatalf("upstream calls = %d, want 1", upstream.callCount())
 	}
-	// 不带编码前缀时仍按优先级命中该渠道并透传原生 alipay。
+	// 配置了渠道编码后，裸 alipay 不应再命中该三方渠道。
 	plain := callMapi(t, gw.URL, baseMapiParams("ALIAS-ORDER-3", "alipay", "TUC1", "4.56", "https://merchant.example/notify"), testMerchantSecret)
-	if plain.Code != 1 || upstream.lastParams()["type"] != "alipay" {
-		t.Fatalf("plain alipay routing failed: %+v last=%v", plain, upstream.lastParams())
+	if plain.Code != -1 || !strings.Contains(plain.Msg, "渠道") {
+		t.Fatalf("bare alipay should not route to coded epay channel: %+v", plain)
+	}
+	if upstream.callCount() != 1 {
+		t.Fatalf("bare alipay should not reach upstream, calls=%d", upstream.callCount())
 	}
 }

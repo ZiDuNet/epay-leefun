@@ -163,10 +163,9 @@ func (c Channel) upstreamTypeFor(payType string) (string, bool) {
 		}
 		return false
 	}
-	if matches(payType) {
-		return payType, true
-	}
 	if code := strings.ToLower(strings.TrimSpace(c.Code)); code != "" {
+		// 配置了渠道编码后，本渠道只接受「渠道编码-支付方式」形式，
+		// 裸 wxpay / alipay 留给直连渠道或未配置编码的旧渠道。
 		prefix := code + "-"
 		if strings.HasPrefix(payType, prefix) {
 			base := strings.TrimPrefix(payType, prefix)
@@ -174,6 +173,10 @@ func (c Channel) upstreamTypeFor(payType string) (string, bool) {
 				return base, true
 			}
 		}
+		return "", false
+	}
+	if matches(payType) {
+		return payType, true
 	}
 	return "", false
 }
@@ -195,6 +198,20 @@ func (c Channel) PayTypesDisplay() string {
 	}
 	if strings.TrimSpace(c.PayTypes) == "" {
 		return "—"
+	}
+	if c.Kind == KindEpay {
+		if code := strings.ToLower(strings.TrimSpace(c.Code)); code != "" {
+			items := splitTypeList(c.PayTypes)
+			out := make([]string, 0, len(items))
+			for _, item := range items {
+				if item == "*" {
+					out = append(out, code+"-*")
+				} else {
+					out = append(out, code+"-"+item)
+				}
+			}
+			return strings.Join(out, ", ")
+		}
 	}
 	return strings.ReplaceAll(c.PayTypes, ",", ", ")
 }

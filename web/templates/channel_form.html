@@ -39,7 +39,7 @@
         <div class="field span-2">
           <label for="code">渠道编码（可选，用于区分多个三方平台的支付方式）</label>
           <input id="code" name="code" type="text" class="mono" value="{{.Code}}" maxlength="32" placeholder="例如 yiyun">
-          <div class="hint">填写后，可在本网关对外使用 <code>渠道编码-支付方式</code> 指定本渠道，例如编码 <code>yiyun</code>、支付方式 <code>alipay,wxpay</code>，接入方传 <code>type=yiyun-alipay</code> 或 <code>type=yiyun-wxpay</code>；调用上游时仍会还原为 <code>alipay</code> / <code>wxpay</code>。不传编码前缀时仍按优先级路由。</div>
+          <div class="hint">填写后，本渠道只接受 <code>渠道编码-支付方式</code> 形式，例如编码 <code>yiyun</code>、支付方式 <code>alipay,wxpay</code>，接入方必须传 <code>type=yiyun-alipay</code> 或 <code>type=yiyun-wxpay</code>；裸 <code>alipay</code> / <code>wxpay</code> 不会命中本渠道（留给直连渠道或未配置编码的旧渠道）。调用上游时会还原为 <code>alipay</code> / <code>wxpay</code>。留空则不要求前缀，按优先级路由。</div>
         </div>
         {{else}}
         <div class="field span-2">

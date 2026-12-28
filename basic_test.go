@@ -173,11 +173,18 @@ func TestChannelSupportsType(t *testing.T) {
 	}
 	aliased := Channel{Kind: KindEpay, Code: "yiyun", PayTypes: "wxpay,alipay"}
 	if !aliased.SupportsType("yiyun-alipay") || !aliased.SupportsType("yiyun-wxpay") ||
-		aliased.SupportsType("yiyun-qqpay") || !aliased.SupportsType("alipay") {
+		aliased.SupportsType("yiyun-qqpay") || aliased.SupportsType("alipay") || aliased.SupportsType("wxpay") {
 		t.Fatal("upstream alias matching failed")
 	}
-	if aliased.UpstreamPayType("yiyun-alipay") != "alipay" || aliased.UpstreamPayType("wxpay") != "wxpay" {
+	if aliased.UpstreamPayType("yiyun-alipay") != "alipay" {
 		t.Fatal("upstream alias should map back to raw type")
+	}
+	if aliased.PayTypesDisplay() != "yiyun-wxpay, yiyun-alipay" {
+		t.Fatalf("aliased display = %q", aliased.PayTypesDisplay())
+	}
+	aliasedStar := Channel{Kind: KindEpay, Code: "yiyun", PayTypes: "*"}
+	if !aliasedStar.SupportsType("yiyun-qqpay") || aliasedStar.SupportsType("qqpay") {
+		t.Fatal("aliased wildcard should only accept prefixed types")
 	}
 }
 
