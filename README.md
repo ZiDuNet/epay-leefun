@@ -342,9 +342,9 @@ PY
 - 如何区分同一三方平台的微信 / 支付宝：**不需要把渠道名称改成 `yiyun-alipay`**；保持渠道名随意，填写「渠道编码 = `yiyun`」、支持的支付方式 `wxpay,alipay` 即可。业务侧调用本网关时传 `type=yiyun-alipay` 或 `type=yiyun-wxpay`，网关只选择该渠道，调用上游 `mapi.php` 时仍发送原生 `type=alipay` / `type=wxpay`。订单的 `type`、通知与查询响应保留业务传入的 `yiyun-alipay`。配置编码后，裸 `alipay` / `wxpay` 不再路由到该渠道，会去匹配直连渠道或未配置编码的三方渠道；若没有匹配渠道，下单返回无可用渠道错误。
 - 下单：`POST {gateway}/mapi.php`，携带 `pid,type,out_trade_no,notify_url,return_url,name,money,clientip,device,sign,sign_type=MD5`；本地订单号作为上游 `out_trade_no`。`device` 按收银场景转成标准易支付约定的 `pc` / `mobile`，手机端由上游自行返回 H5 收银台或跳转链接。
 - 响应解析 `code=1` 与 `qrcode` / `payurl` / `trade_no`：
-  - 上游返回了 `payurl` 时，**统一使用 `payurl` 跳转**（`mode=redirect`、`qrcode` 为空），直接展示上游自己的收银台页面：电脑端由上游页面展示二维码，手机浏览器 / 支付宝内由上游页面拉起支付宝 App，不在本网关接管上游二维码。`submit.php` 按收银台浏览器 UA 判断场景，`mapi.php` 按 `device` 判断；旧版已按二维码模式派单的待支付订单，打开收银台时也会自动切换为跳转。
-  - 只有上游未返回 `payurl` 时才回退为二维码：如果 `qrcode` 字段本身是可直接打开的收银台页面 URL（如 `https://y1yun.net/pay/jspay/{单号}/`）或支付宝链接（`https://qr.alipay.com/...`、`alipays://...`），仍按跳转处理（`mode=redirect`），不在本地生成二维码；只有 `weixin://` 等支付串或二维码图片才由本网关展示。订单详情中同时保留 `CodeURL` 与 `PayURL` 便于排查。
-  - 已派单的历史待支付订单：打开收银台时同样根据已保存的 `PayURL` / `CodeURL` 自动切换为跳转，旧订单无需重新下单。
+  - 上游返回了 `payurl` 时，**统一使用 `payurl` 跳转**（`mode=redirect`、`qrcode` 为空），直接展示上游自己的收银台页面：电脑端由上游页面展示二维码，手机浏览器 / 支付宝内由上游页面拉起支付宝 App，不在本网关接管上游二维码。`submit.php` 按收银台浏览器 UA 判断场景，`mapi.php` 按 `device` 判断。
+  - 上游未返回 `payurl` 但返回了 `qrcode` 时，按二维码展示（`mode=qrcode`，`qrcode` 是图片 URL 时为 `mode=image`）。**不能直接把 `qrcode` 里的 URL 当网页打开**：例如 `y1yun.net/pay/jspay/{单号}/` 是给支付宝 App 扫码后授权支付的地址，浏览器直接打开会跳到支付宝登录页。此时电脑端展示二维码；手机浏览器 / 支付宝内除展示二维码外，会通过 `alipays://platformapi/startapp?saId=10000007&qrcode=...` 尝试自动拉起支付宝 App，并提供「打开支付宝 App」按钮，失败仍可扫码支付。
+  - 订单详情中同时保留 `CodeURL` 与 `PayURL` 便于排查。
 - 异步通知：`{BASE_URL}/notify/epay/{渠道ID}`（GET/POST 均支持），严格使用上游密钥验签、核对 PID、订单号与金额；成功后返回 `success`。
 - 查单：`GET {gateway}/api.php?act=order&pid=...&key=<上游商户密钥>&out_trade_no=...`，用于巡检补单。查单请求携带商户密钥并通过 HTTPS 发出；部分易支付平台的响应签名规则与请求不一致，因此不强制校验响应 `sign`，查单返回的已支付状态会核对金额后用于补单。
 - 上游同步返回：`{BASE_URL}/return/epay/{渠道ID}` 读取 `out_trade_no` 跳回本地收银台。

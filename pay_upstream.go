@@ -159,20 +159,6 @@ func dispatchUpstream(ctx context.Context, ch Channel, order *Order, subject, ba
 		res.CodeURL = qr
 		return res, nil
 	}
-	if redirect := UpstreamAlipayQRCodeURL(qr, order.Type); redirect != "" {
-		res.Mode = ModeRedirect
-		res.PayURL = redirect
-		res.CodeURL = qr
-		return res, nil
-	}
-	// 部分三方易支付平台把收银台页面地址直接放在 qrcode 字段（如 https://平台/pay/jspay/{单号}/）。
-	// 这种链接直接跳转上游页面，不能在本地生成二维码接管。
-	if redirect := upstreamQRPageURL(qr); redirect != "" {
-		res.Mode = ModeRedirect
-		res.PayURL = redirect
-		res.CodeURL = qr
-		return res, nil
-	}
 	if qr != "" {
 		res.CodeURL = qr
 		if isImageURL(qr) {
@@ -211,42 +197,23 @@ func resolveUpstreamPayURL(gateway, payURL string) string {
 	return base.ResolveReference(u).String()
 }
 
-// UpstreamAlipayQRCodeURL 返回支付宝二维码内容对应的可跳转地址；非支付宝或不可直接访问时返回空。
-// upstreamQRPageURL 判断上游 qrcode 字段是否为可直接打开的收银台页面地址。
-// 普通二维码内容（weixin:// 等自定义 scheme）或图片地址返回空。
-func upstreamQRPageURL(qr string) string {
-	qr = strings.TrimSpace(qr)
-	if qr == "" || isImageURL(qr) {
-		return ""
-	}
-	u, err := url.Parse(qr)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return ""
-	}
-	return qr
-}
-
-func UpstreamAlipayQRCodeURL(qr, payType string) string {
-	if PayTypeBase(payType) != "alipay" {
-		return ""
-	}
+// AlipayAppLaunchURL 把支付宝二维码内容转换为拉起支付宝 App 的 scheme 链接。
+// 适用于二维码内容为 http(s) 链接的场景（例如 https://qr.alipay.com/... 或三方易支付返回的
+// 扫码目标 URL）；不能直接把这些 URL 当网页打开，否则会跳到支付宝登录页。非链接返回空。
+func AlipayAppLaunchURL(qr string) string {
 	qr = strings.TrimSpace(qr)
 	if qr == "" || isImageURL(qr) {
 		return ""
 	}
 	lower := strings.ToLower(qr)
-	if strings.HasPrefix(lower, "alipays://") {
+	if strings.HasPrefix(lower, "alipays://") || strings.HasPrefix(lower, "alipayqr://") {
 		return qr
 	}
 	u, err := url.Parse(qr)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
 		return ""
 	}
-	host := strings.ToLower(u.Hostname())
-	if host == "alipay.com" || strings.HasSuffix(host, ".alipay.com") {
-		return qr
-	}
-	return ""
+	return "alipays://platformapi/startapp?saId=10000007&clientVersion=3.7.0.0718&qrcode=" + url.QueryEscape(qr)
 }
 
 func queryUpstream(ctx context.Context, cfg ChannelConfig, order *Order) (*QueryResult, error) {

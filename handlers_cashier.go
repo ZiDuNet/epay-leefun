@@ -37,6 +37,7 @@ type cashierView struct {
 	PayScene         string
 	PayButtonText    string
 	PayTheme         string
+	AlipayAppURL     string
 	WeChatAlipayHint bool
 	PayJSON          template.JS
 }
@@ -61,14 +62,6 @@ func effectiveCashierDisplay(o *Order) (mode, codeURL, payURL string) {
 	}
 	if strings.TrimSpace(payURL) != "" {
 		return ModeRedirect, codeURL, payURL
-	}
-	// 兼容旧订单：上游未返回 payurl，但 qrcode 字段其实是支付宝链接或上游收银台页面地址时，
-	// 直接跳转该地址，不接管二维码。
-	if redirect := UpstreamAlipayQRCodeURL(codeURL, o.Type); redirect != "" {
-		return ModeRedirect, codeURL, redirect
-	}
-	if redirect := upstreamQRPageURL(codeURL); redirect != "" {
-		return ModeRedirect, codeURL, redirect
 	}
 	return mode, codeURL, payURL
 }
@@ -129,23 +122,34 @@ func (a *App) handleCashier(w http.ResponseWriter, r *http.Request) {
 	}
 	displayName := a.cashierDisplayName(ctx, o, settings)
 	displayMode, displayCodeURL, displayPayURL := effectiveCashierDisplay(o)
+	alipayAppURL := ""
+	autoAlipayApp := false
+	if o.Status == StatusPending && PayTypeBase(o.Type) == "alipay" &&
+		(displayMode == ModeQRCode || displayMode == ModeImage) {
+		if launch := AlipayAppLaunchURL(displayCodeURL); launch != "" {
+			alipayAppURL = launch
+			// 手机浏览器 / 支付宝内打开时尝试自动拉起支付宝 App；失败仍保留二维码和按钮。
+			autoAlipayApp = scene == SceneMobile || scene == SceneAlipay
+		}
+	}
 	v := cashierView{
-		TradeNo:    o.TradeNo,
-		Money:      o.Money(),
-		Name:       displayName,
-		Type:       o.Type,
-		TypeText:   PayTypeText(o.Type),
-		Status:     o.Status,
-		StatusText: o.StatusText(),
-		Mode:       displayMode,
-		CodeURL:    displayCodeURL,
-		PayURL:     displayPayURL,
-		CreatedAt:  o.CreatedAt,
-		PaidAt:     o.PaidAt,
-		ClosedAt:   o.ClosedAt,
-		ExpireAt:   o.ExpireAt,
-		PayScene:   scene,
-		PayTheme:   PayTheme(o.Type),
+		TradeNo:      o.TradeNo,
+		Money:        o.Money(),
+		Name:         displayName,
+		Type:         o.Type,
+		TypeText:     PayTypeText(o.Type),
+		Status:       o.Status,
+		StatusText:   o.StatusText(),
+		Mode:         displayMode,
+		CodeURL:      displayCodeURL,
+		PayURL:       displayPayURL,
+		CreatedAt:    o.CreatedAt,
+		PaidAt:       o.PaidAt,
+		ClosedAt:     o.ClosedAt,
+		ExpireAt:     o.ExpireAt,
+		PayScene:     scene,
+		PayTheme:     PayTheme(o.Type),
+		AlipayAppURL: alipayAppURL,
 	}
 	if o.Status == StatusPaid {
 		v.ReturnURL = a.SignedReturnURL(ctx, o)
@@ -219,17 +223,19 @@ func (a *App) handleCashier(w http.ResponseWriter, r *http.Request) {
 	autoRedirect := o.Status == StatusPending && modeAutoRedirects(displayMode) && v.PayURL != "" && v.ErrorText == "" && !v.WeChatAlipayHint
 	autoJSAPI := o.Status == StatusPending && displayMode == ModeJSAPI && len(jsapiParams) > 0 && v.ErrorText == ""
 	payData := map[string]any{
-		"trade_no":      o.TradeNo,
-		"status":        o.Status,
-		"mode":          displayMode,
-		"pay_url":       v.PayURL,
-		"expire_at":     o.ExpireAt,
-		"status_url":    a.cfg.Path("/pay/" + o.TradeNo + "/status"),
-		"return_url":    v.ReturnURL,
-		"auto_redirect": autoRedirect,
-		"auto_jsapi":    autoJSAPI,
-		"jsapi":         jsapiParams,
-		"auto_return":   v.AutoReturn,
+		"trade_no":        o.TradeNo,
+		"status":          o.Status,
+		"mode":            displayMode,
+		"pay_url":         v.PayURL,
+		"expire_at":       o.ExpireAt,
+		"status_url":      a.cfg.Path("/pay/" + o.TradeNo + "/status"),
+		"return_url":      v.ReturnURL,
+		"auto_redirect":   autoRedirect,
+		"auto_jsapi":      autoJSAPI,
+		"jsapi":           jsapiParams,
+		"auto_return":     v.AutoReturn,
+		"alipay_app_url":  alipayAppURL,
+		"auto_alipay_app": autoAlipayApp,
 	}
 	v.PayJSON = jsonToJS(payData)
 	w.Header().Set("Cache-Control", "no-store, max-age=0")

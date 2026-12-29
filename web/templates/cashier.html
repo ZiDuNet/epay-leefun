@@ -73,6 +73,7 @@
           {{else if or (eq .PayScene "mobile") (eq .PayScene "alipay")}}请使用 <b>{{.TypeText}}</b> 扫一扫<br>或长按识别二维码支付 <b>¥{{.Money}}</b>
           {{else}}请使用 <b>{{.TypeText}}</b> 扫一扫<br>支付 <b>¥{{.Money}}</b>{{end}}
         </div>
+        {{if .AlipayAppURL}}<a class="btn-pay" id="alipayAppBtn" href="{{.AlipayAppURL}}">打开支付宝 App 支付 ¥{{.Money}}</a><div class="pay-tip">手机上点击按钮或自动拉起支付宝；也可长按识别上方二维码支付</div>{{end}}
         {{else if .ImageURL}}
         <div class="qr-frame"><img src="{{.ImageURL}}" alt="支付二维码" referrerpolicy="no-referrer"></div>
         <div class="pay-tip">
@@ -159,6 +160,12 @@
     if (PAY.status === 'pending' && PAY.auto_redirect && PAY.pay_url) {
       once('epay_redirect_' + PAY.trade_no, function () {
         setTimeout(function () { window.location.href = PAY.pay_url; }, 650);
+      });
+    }
+
+    if (PAY.status === 'pending' && PAY.auto_alipay_app && PAY.alipay_app_url) {
+      once('epay_alipay_app_' + PAY.trade_no, function () {
+        setTimeout(function () { window.location.href = PAY.alipay_app_url; }, 450);
       });
     }
 
