@@ -62,8 +62,12 @@ func effectiveCashierDisplay(o *Order) (mode, codeURL, payURL string) {
 	if strings.TrimSpace(payURL) != "" {
 		return ModeRedirect, codeURL, payURL
 	}
-	// 兼容旧订单：上游未返回 payurl，但二维码内容是支付宝可跳转链接时，不接管二维码。
+	// 兼容旧订单：上游未返回 payurl，但 qrcode 字段其实是支付宝链接或上游收银台页面地址时，
+	// 直接跳转该地址，不接管二维码。
 	if redirect := UpstreamAlipayQRCodeURL(codeURL, o.Type); redirect != "" {
+		return ModeRedirect, codeURL, redirect
+	}
+	if redirect := upstreamQRPageURL(codeURL); redirect != "" {
 		return ModeRedirect, codeURL, redirect
 	}
 	return mode, codeURL, payURL

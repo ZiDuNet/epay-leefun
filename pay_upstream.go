@@ -165,6 +165,14 @@ func dispatchUpstream(ctx context.Context, ch Channel, order *Order, subject, ba
 		res.CodeURL = qr
 		return res, nil
 	}
+	// 部分三方易支付平台把收银台页面地址直接放在 qrcode 字段（如 https://平台/pay/jspay/{单号}/）。
+	// 这种链接直接跳转上游页面，不能在本地生成二维码接管。
+	if redirect := upstreamQRPageURL(qr); redirect != "" {
+		res.Mode = ModeRedirect
+		res.PayURL = redirect
+		res.CodeURL = qr
+		return res, nil
+	}
 	if qr != "" {
 		res.CodeURL = qr
 		if isImageURL(qr) {
@@ -204,6 +212,20 @@ func resolveUpstreamPayURL(gateway, payURL string) string {
 }
 
 // UpstreamAlipayQRCodeURL 返回支付宝二维码内容对应的可跳转地址；非支付宝或不可直接访问时返回空。
+// upstreamQRPageURL 判断上游 qrcode 字段是否为可直接打开的收银台页面地址。
+// 普通二维码内容（weixin:// 等自定义 scheme）或图片地址返回空。
+func upstreamQRPageURL(qr string) string {
+	qr = strings.TrimSpace(qr)
+	if qr == "" || isImageURL(qr) {
+		return ""
+	}
+	u, err := url.Parse(qr)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return ""
+	}
+	return qr
+}
+
 func UpstreamAlipayQRCodeURL(qr, payType string) string {
 	if PayTypeBase(payType) != "alipay" {
 		return ""

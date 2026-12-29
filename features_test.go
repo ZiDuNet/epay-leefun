@@ -769,3 +769,52 @@ func TestUpstreamAlipayQRCodeURLRedirectFallback(t *testing.T) {
 		t.Fatalf("cashier should redirect to alipay qr url instead of rendering qr, html=%.600s", html)
 	}
 }
+
+func TestUpstreamQRCodePageURLRedirect(t *testing.T) {
+	t.Run("new order dispatch", func(t *testing.T) {
+		app, store, ctx, _ := newTestApp(t, nil)
+		upstream := newMockUpstream(t, "5800", "qrcode-page-key")
+		upstream.setQRCodeOnly("https://y1yun.net/pay/jspay/2026122900001/")
+		saveTestChannel(t, store, Channel{
+			ID: "ch_qrpage", Name: "y1yun", Code: "yy", Kind: KindEpay, Enabled: true, Priority: 10,
+			PayTypes: "alipay", Config: ChannelConfig{GatewayURL: upstream.server.URL, PID: "5800", Key: "qrcode-page-key"},
+		})
+		gw := httptest.NewServer(app.Handler())
+		t.Cleanup(gw.Close)
+		params := baseMapiParams("QRPAGE-1", "yy-alipay", "AI服务-1", "1.00", "https://merchant.example/notify")
+		resp := callMapi(t, gw.URL, params, testMerchantSecret)
+		if resp.Code != 1 || resp.Mode != ModeRedirect || resp.QRCode != "" {
+			t.Fatalf("qrcode page url should redirect: %+v", resp)
+		}
+		order, err := store.GetOrderByTradeNo(ctx, resp.TradeNo)
+		if err != nil || order.Mode != ModeRedirect || order.PayURL != "https://y1yun.net/pay/jspay/2026122900001/" {
+			t.Fatalf("unexpected order: %+v err=%v", order, err)
+		}
+	})
+
+	t.Run("legacy order with qrcode page url", func(t *testing.T) {
+		app, store, _, _ := newTestApp(t, nil)
+		ctx := context.Background()
+		now := time.Now().Unix()
+		o := &Order{
+			TradeNo: "ELEGACYQRPAGE", OutTradeNo: "LEGACY-QRPAGE", PID: testMerchantPID,
+			Type: "yy-alipay", Name: "AI服务-1", AmountFen: 100, Status: StatusPending,
+			ChannelID: "ch_qrpage", ChannelName: "y1yun", ChannelKind: KindEpay, ChannelNameUsed: "AI服务-1",
+			Mode: ModeQRCode, CodeURL: "https://y1yun.net/pay/jspay/2026122900001/",
+			NotifyURL: "https://merchant.example/notify", CreatedAt: now, ExpireAt: now + 1800, UpdatedAt: now,
+		}
+		if err := store.InsertOrder(ctx, o); err != nil {
+			t.Fatalf("insert legacy order: %v", err)
+		}
+		gw := httptest.NewServer(app.Handler())
+		t.Cleanup(gw.Close)
+		_, html, _ := httpGetBody(t, gw.URL+"/pay/ELEGACYQRPAGE")
+		if !strings.Contains(html, "https://y1yun.net/pay/jspay/2026122900001/") ||
+			!strings.Contains(html, `"auto_redirect":true`) || !strings.Contains(html, `"mode":"redirect"`) {
+			t.Fatalf("legacy qrcode page url should redirect in cashier, html=%.800s", html)
+		}
+		if strings.Contains(html, "data:image/png;base64,") {
+			t.Fatal("legacy qrcode page url must not be rendered as local QR")
+		}
+	})
+}
